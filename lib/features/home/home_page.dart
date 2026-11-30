@@ -9,6 +9,7 @@ import '../../core/ads/widgets/exit_app_dialog.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/di/di.dart';
 import '../../core/router/app_routes.dart';
+import '../../core/services/rate_prompt_service.dart';
 import '../help/how_to_use_page.dart';
 import '../sessions/web_session.dart';
 import 'feature_card.dart';
@@ -51,7 +52,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) controller.load();
+    if (state == AppLifecycleState.resumed) {
+      controller.load();
+      if (mounted && services.isRegistered<RatePromptService>()) {
+        services<RatePromptService>().onReturnedFromWebSession(context);
+      }
+    }
   }
 
   void _bumpBannerVisit() {
@@ -92,6 +98,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     await Get.toNamed<void>(route);
     _bumpBannerVisit();
+    if (mounted && services.isRegistered<RatePromptService>()) {
+      await services<RatePromptService>().consumePendingReturnAction(context);
+    }
   }
 
   @override

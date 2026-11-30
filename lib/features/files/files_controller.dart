@@ -1,8 +1,10 @@
 import 'package:get/get.dart';
 
+import '../../core/di/di.dart';
 import '../../core/models/media_record.dart';
 import '../../core/platform/app_platform.dart';
 import '../../core/repositories/media_repository.dart';
+import '../../core/services/rate_prompt_service.dart';
 import '../../core/viewmodels/task_controller.dart';
 
 class FilesController extends TaskController {
@@ -86,6 +88,9 @@ class FilesController extends TaskController {
     items.assignAll(
       (await _platform.readList('listFiles')).map(MediaRecord.fromMap),
     );
+    if (items.isNotEmpty && services.isRegistered<RatePromptService>()) {
+      services<RatePromptService>().markPendingReturnAction();
+    }
     selectedIds.removeWhere((id) => !items.any((e) => e.id == id));
     if (selectedIds.isEmpty) selectionMode.value = false;
   }

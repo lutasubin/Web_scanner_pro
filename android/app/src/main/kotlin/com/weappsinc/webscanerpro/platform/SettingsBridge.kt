@@ -18,7 +18,11 @@ class SettingsBridge(private val context: Context) {
                 "showHomeHand" to preferences.getBoolean("showHomeHand", true),
                 "shownNotifyDialog" to preferences.getBoolean("shownNotifyDialog", false),
                 "shownStorageDialog" to preferences.getBoolean("shownStorageDialog", false),
-                "captureEnabled" to preferences.getBoolean("captureEnabled", true)
+                "captureEnabled" to preferences.getBoolean("captureEnabled", true),
+                "ratedStars" to preferences.getInt("ratedStars", 0),
+                "ratePromptCount" to preferences.getInt("ratePromptCount", 0),
+                "lastRatePromptAtMs" to preferences.getLong("lastRatePromptAtMs", 0L),
+                "rateActionsSincePrompt" to preferences.getInt("rateActionsSincePrompt", 0)
             ))
             "updateSettings" -> update(call, result)
             "openExternalUrl" -> openExternalUrl(call, result)
@@ -58,6 +62,10 @@ class SettingsBridge(private val context: Context) {
         call.argument<Boolean>("shownNotifyDialog")?.let { editor.putBoolean("shownNotifyDialog", it) }
         call.argument<Boolean>("shownStorageDialog")?.let { editor.putBoolean("shownStorageDialog", it) }
         call.argument<Boolean>("captureEnabled")?.let { editor.putBoolean("captureEnabled", it) }
+        call.argument<Int>("ratedStars")?.let { editor.putInt("ratedStars", it.coerceIn(0, 5)) }
+        call.argument<Int>("ratePromptCount")?.let { editor.putInt("ratePromptCount", it.coerceAtLeast(0)) }
+        call.argument<Number>("lastRatePromptAtMs")?.let { editor.putLong("lastRatePromptAtMs", it.toLong().coerceAtLeast(0L)) }
+        call.argument<Int>("rateActionsSincePrompt")?.let { editor.putInt("rateActionsSincePrompt", it.coerceAtLeast(0)) }
         if (editor.commit()) result.success(null)
         else result.error("settings_failed", "Không lưu được cài đặt.", null)
     }

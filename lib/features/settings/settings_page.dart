@@ -10,6 +10,7 @@ import '../../core/di/di.dart';
 import '../../core/platform/app_platform.dart';
 import '../../core/repositories/preferences_repository.dart';
 import '../../core/router/app_routes.dart';
+import '../../core/widgets/rate_app_dialog.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -19,19 +20,41 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  static const _kPlayStoreUrl =
-      'https://play.google.com/store/apps/details?id=com.weappsinc.webscanerpro';
-
   static const _kPrivacyPolicyUrl =
       'https://sites.google.com/view/wawebsanner/trang-ch%E1%BB%A7';
+
+  int _localRatedStars = 0;
+
+  int get _ratedStars => services.isRegistered<PreferencesRepository>()
+      ? services<PreferencesRepository>().value.value.ratedStars
+      : _localRatedStars;
+
+  Future<void> _saveRatedStars(int stars) async {
+    _localRatedStars = stars;
+    if (services.isRegistered<PreferencesRepository>()) {
+      try {
+        await services<PreferencesRepository>().update({'ratedStars': stars});
+      } catch (_) {}
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _showRateApp(BuildContext context) async {
+    await showRateAppDialog(
+      context,
+      initialStars: _ratedStars,
+      onRated: _saveRatedStars,
+    );
+  }
 
   Future<void> _shareApp(BuildContext context) async {
     try {
       await SharePlus.instance.share(
-        ShareParams(text: _kPlayStoreUrl),
+        ShareParams(text: kPlayStoreUrl),
       );
     } on MissingPluginException {
-      await Clipboard.setData(const ClipboardData(text: _kPlayStoreUrl));
+      await Clipboard.setData(const ClipboardData(text: kPlayStoreUrl));
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -111,6 +134,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 12),
                 _SettingRowCard(
+                  key: const Key('settings-rate'),
+                  icon: Icons.star_outline_rounded,
+                  title: 'rate_app'.tr,
+                  trailing: _ratedStars > 0
+                      ? _RatedStarsBadge(stars: _ratedStars)
+                      : null,
+                  onTap: () => _showRateApp(context),
+                ),
+                const SizedBox(height: 12),
+                _SettingRowCard(
                   key: const Key('settings-share'),
                   icon: Icons.share_outlined,
                   title: 'share_app'.tr,
@@ -132,12 +165,44 @@ class _SettingsPageState extends State<SettingsPage> {
 
     if (services.isRegistered<PreferencesRepository>()) {
       return Obx(() {
-        final _ = services<PreferencesRepository>().value.value.languageCode;
+        final prefs = services<PreferencesRepository>().value.value;
+        final _ = (prefs.languageCode, prefs.ratedStars);
         return buildContent();
       });
     }
     return buildContent();
   }
+}
+
+class _RatedStarsBadge extends StatelessWidget {
+  const _RatedStarsBadge({required this.stars});
+
+  final int stars;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('settings-rate-badge'),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF6E5),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.star_rounded, size: 15, color: Color(0xFFF5A623)),
+        const SizedBox(width: 3),
+        Text(
+          '$stars',
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFFD98A00),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _SettingRowCard extends StatelessWidget {
@@ -146,24 +211,34 @@ class _SettingRowCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 60,
+    height: 62,
     child: Card(
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
             children: [
-              Icon(icon, size: 24, color: const Color(0xFF1C1F1D)),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE7FAF0),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 21, color: const Color(0xFF08C567)),
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
@@ -175,6 +250,10 @@ class _SettingRowCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (trailing != null) ...[
+                trailing!,
+                const SizedBox(width: 6),
+              ],
               const Icon(
                 Icons.chevron_right_rounded,
                 size: 24,

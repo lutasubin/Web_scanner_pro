@@ -6,6 +6,7 @@ import '../analytics/analytics_service.dart';
 import '../platform/app_platform.dart';
 import '../repositories/media_repository.dart';
 import '../repositories/preferences_repository.dart';
+import '../services/rate_prompt_service.dart';
 
 final services = GetIt.instance;
 
@@ -28,6 +29,11 @@ void registerLazyDependencies({AppPlatform? platform}) {
   if (!services.isRegistered<AdService>()) {
     services.registerLazySingleton<AdService>(
       () => AdService(services<RemoteConfigService>()),
+    );
+  }
+  if (!services.isRegistered<RatePromptService>()) {
+    services.registerLazySingleton<RatePromptService>(
+      () => RatePromptService(services<PreferencesRepository>()),
     );
   }
 }

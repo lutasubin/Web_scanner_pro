@@ -4,6 +4,7 @@ import '../../core/ads/ad_service.dart';
 import '../../core/di/di.dart';
 import '../../core/platform/app_platform.dart';
 import '../../core/repositories/preferences_repository.dart';
+import '../../core/services/rate_prompt_service.dart';
 import '../../core/viewmodels/task_controller.dart';
 import 'history_message.dart';
 
@@ -184,6 +185,9 @@ class HistoryController extends TaskController {
       messages.assignAll(
         (await _platform.readList('listMessages')).map(HistoryMessage.fromMap),
       );
+      if (messages.isNotEmpty && services.isRegistered<RatePromptService>()) {
+        services<RatePromptService>().markPendingReturnAction();
+      }
     });
     if (_pendingRealtimeReload) {
       _pendingRealtimeReload = false;

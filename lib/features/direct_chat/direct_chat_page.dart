@@ -7,6 +7,7 @@ import '../../core/ads/remote_config_service.dart';
 import '../../core/ads/widgets/app_banner_ad.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/di/di.dart';
+import '../../core/services/rate_prompt_service.dart';
 import '../../core/widgets/task_feedback.dart';
 import 'direct_chat_controller.dart';
 
@@ -40,7 +41,12 @@ class _DirectChatPageState extends State<DirectChatPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _checkClipboardForPhone();
+    if (state == AppLifecycleState.resumed) {
+      _checkClipboardForPhone();
+      if (mounted && services.isRegistered<RatePromptService>()) {
+        services<RatePromptService>().onReturnedFromDirectChat(context);
+      }
+    }
   }
 
   Future<void> _checkClipboardForPhone() async {
@@ -71,7 +77,12 @@ class _DirectChatPageState extends State<DirectChatPage>
   }
 
   Future<void> _submit() async {
-    if (formKey.currentState?.validate() == true) await c.launch();
+    if (formKey.currentState?.validate() == true) {
+      await c.launch();
+      if (c.error.value.isEmpty && services.isRegistered<RatePromptService>()) {
+        services<RatePromptService>().markDirectChatLaunched();
+      }
+    }
   }
 
   Future<void> _pickCountry() async {

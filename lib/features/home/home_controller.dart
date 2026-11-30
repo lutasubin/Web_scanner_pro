@@ -5,6 +5,7 @@ import '../../core/ads/remote_config_service.dart';
 import '../../core/di/di.dart';
 import '../../core/platform/app_platform.dart';
 import '../../core/repositories/preferences_repository.dart';
+import '../../core/services/rate_prompt_service.dart';
 import '../../core/viewmodels/task_controller.dart';
 import '../history/history_controller.dart';
 import '../sessions/web_session.dart';
@@ -120,6 +121,9 @@ class HomeController extends TaskController {
         configOn: rc.interWebInto.value,
       );
       adService.markEnteringWebSession();
+    }
+    if (services.isRegistered<RatePromptService>()) {
+      services<RatePromptService>().markWebSessionStarted();
     }
     await _platform.invoke<void>('openSession', {
       'id': id,

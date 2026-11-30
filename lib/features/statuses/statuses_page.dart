@@ -8,6 +8,7 @@ import '../../core/analytics/analytics_service.dart';
 import '../../core/di/di.dart';
 import '../../core/models/media_record.dart';
 import '../../core/repositories/preferences_repository.dart';
+import '../../core/services/rate_prompt_service.dart';
 import '../../core/widgets/media_preview.dart';
 import '../../core/widgets/task_feedback.dart';
 import '../onboarding/feature_permission_onboarding.dart';
@@ -32,6 +33,28 @@ class _StatusesPageState extends State<StatusesPage>
     }
     WidgetsBinding.instance.addObserver(this);
     _initAndCheckOnboarding();
+  }
+
+  Future<void> _saveItem(MediaRecord item) async {
+    await c.save(item);
+    if (mounted &&
+        c.error.value.isEmpty &&
+        services.isRegistered<RatePromptService>()) {
+      await services<RatePromptService>().recordPositiveAction(
+        context: context,
+      );
+    }
+  }
+
+  Future<void> _saveSelected() async {
+    await c.saveSelected();
+    if (mounted &&
+        c.error.value.isEmpty &&
+        services.isRegistered<RatePromptService>()) {
+      await services<RatePromptService>().recordPositiveAction(
+        context: context,
+      );
+    }
   }
 
   Future<void> _initAndCheckOnboarding() async {
@@ -255,7 +278,7 @@ class _StatusesPageState extends State<StatusesPage>
                               onLongPress: () => c.toggleSelection(item),
                               onPrimaryAction: () => isSavedTab
                                   ? c.share(item)
-                                  : c.save(item),
+                                  : _saveItem(item),
                               onDelete: isSavedTab
                                   ? () => c.deleteSaved(item)
                                   : null,
@@ -344,7 +367,7 @@ class _StatusesPageState extends State<StatusesPage>
                             child: FilledButton.icon(
                               onPressed: c.selectedIds.isEmpty
                                   ? null
-                                  : c.saveSelected,
+                                  : _saveSelected,
                               icon: const Icon(Icons.download_rounded),
                               label: Text('Save (${c.selectedIds.length})'),
                             ),
