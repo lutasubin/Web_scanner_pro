@@ -829,36 +829,59 @@ object WebMobileLayout {
               .xdi6fk3 { box-sizing: border-box !important; }
               @keyframes wsProgressIndeterminate {
                 0% { transform: translateX(-100%); }
-                100% { transform: translateX(250%); }
+                100% { transform: translateX(260%); }
               }
-              #web-scanner-logout-status {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                gap: 10px;
-                margin-top: 18px;
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              @keyframes wsPulseDot {
+                0%, 100% { opacity: 1; transform: scale(1); }
+                50% { opacity: 0.45; transform: scale(0.82); }
               }
-              #web-scanner-logout-bar-track {
-                width: 220px;
+              #web-scanner-loading-bar {
+                width: 100%;
+                max-width: 260px;
                 height: 4px;
+                margin: 0 auto;
                 border-radius: 999px;
-                background: rgba(0, 168, 132, 0.18);
+                background: rgba(8, 197, 103, 0.18);
                 overflow: hidden;
                 position: relative;
               }
-              #web-scanner-logout-bar-fill {
-                width: 45%;
+              #web-scanner-loading-bar-fill {
+                width: 42%;
                 height: 100%;
                 border-radius: 999px;
-                background: #00a884;
+                background: linear-gradient(90deg, #08c567 0%, #00a884 100%);
                 animation: wsProgressIndeterminate 1.25s infinite ease-in-out;
               }
+              #web-scanner-logout-status {
+                position: fixed;
+                left: 50%;
+                bottom: 52px;
+                transform: translateX(-50%);
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 8px 16px;
+                border-radius: 999px;
+                background: rgba(231, 250, 240, 0.96);
+                border: 1px solid rgba(8, 197, 103, 0.24);
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                white-space: nowrap;
+                pointer-events: none;
+                z-index: 9999;
+              }
+              #web-scanner-logout-dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: #08c567;
+                animation: wsPulseDot 1.2s infinite ease-in-out;
+                flex-shrink: 0;
+              }
               #web-scanner-logout-text {
-                font-size: 13.5px;
-                font-weight: 500;
-                color: #00a884;
+                font-size: 13px;
+                font-weight: 600;
+                color: #0b7a43;
               }
             `;
             document.head.appendChild(preStyle);
@@ -915,6 +938,8 @@ object WebMobileLayout {
           }
 
           function removeLoadingIndicator() {
+            var barNode = document.getElementById('web-scanner-loading-bar');
+            if (barNode) barNode.remove();
             var statusNode = document.getElementById('web-scanner-logout-status');
             if (statusNode) statusNode.remove();
             if (window.__webScannerProgressTimer) {
@@ -926,25 +951,30 @@ object WebMobileLayout {
           function ensureLoadingIndicator() {
             var nativeProgress = document.querySelector('progress');
             if (nativeProgress) {
-              nativeProgress.style.accentColor = '#00a884';
-              if (!window.__webScannerProgressTimer) {
-                var pct = Number(nativeProgress.value) || 12;
-                window.__webScannerProgressTimer = setInterval(function() {
-                  var p = document.querySelector('progress');
-                  if (!p) return;
-                  pct = pct < 88 ? pct + 4 : 25;
-                  try { p.value = pct; p.max = 100; } catch (e) {}
-                }, 220);
-              }
+              nativeProgress.style.display = 'none';
               var host = nativeProgress.parentElement;
-              if (host && !document.getElementById('web-scanner-logout-status')) {
-                var status = document.createElement('div');
+              if (host && !document.getElementById('web-scanner-loading-bar')) {
+                var bar = document.createElement('div');
+                bar.id = 'web-scanner-loading-bar';
+                bar.innerHTML = '<div id="web-scanner-loading-bar-fill"></div>';
+                host.insertBefore(bar, nativeProgress.nextSibling);
+              }
+              var label = window.__webScannerLoggingOut
+                ? 'Đang đăng xuất và tạo mã QR mới...'
+                : 'Đang tải mã QR đăng nhập...';
+              var status = document.getElementById('web-scanner-logout-status');
+              if (!status && document.body) {
+                status = document.createElement('div');
                 status.id = 'web-scanner-logout-status';
-                status.innerHTML = '<div id="web-scanner-logout-bar-track"><div id="web-scanner-logout-bar-fill"></div></div>' +
-                  '<div id="web-scanner-logout-text">' +
-                  (window.__webScannerLoggingOut ? 'Đang đăng xuất và tạo mã QR mới...' : 'Đang tải mã QR đăng nhập...') +
-                  '</div>';
-                host.appendChild(status);
+                status.innerHTML = '<span id="web-scanner-logout-dot"></span>' +
+                  '<span id="web-scanner-logout-text"></span>';
+                document.body.appendChild(status);
+              }
+              if (status) {
+                var textNode = status.querySelector('#web-scanner-logout-text');
+                if (textNode && textNode.textContent !== label) {
+                  textNode.textContent = label;
+                }
               }
             }
           }
