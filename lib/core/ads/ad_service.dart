@@ -8,15 +8,18 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../analytics/analytics_service.dart';
 import '../di/di.dart';
+import '../purchases/subscription_service.dart';
 import 'ad_test_ids.dart';
 import 'remote_config_service.dart';
 
 class AdService with WidgetsBindingObserver {
-  AdService(this.rc);
+  AdService(this.rc, {SubscriptionService? subscriptions})
+    : _subscriptions = subscriptions;
 
   static const _platformChannel = MethodChannel('web_scanner_pro/platform');
 
   final RemoteConfigService rc;
+  final SubscriptionService? _subscriptions;
 
   final sdkInitialized = false.obs;
   final Completer<void> _sdkInitCompleter = Completer<void>();
@@ -53,6 +56,12 @@ class AdService with WidgetsBindingObserver {
   final Map<int, List<NativeAd>> _nativeQueues = <int, List<NativeAd>>{};
   final Map<int, int> _nativeLoadingCount = <int, int>{};
   Worker? _configRevisionWorker;
+  Worker? _subscriptionWorker;
+
+  bool get adsAllowed =>
+      rc.adsGlobalEnabled.value &&
+      !(_subscriptions?.isPro.value ?? false) &&
+      (_subscriptions?.entitlementKnown.value ?? true);
 
   bool get isSupportedPlatform =>
       !kIsWeb &&
@@ -92,6 +101,7 @@ class AdService with WidgetsBindingObserver {
 
   Future<void> init() async {
     WidgetsBinding.instance.addObserver(this);
+    _setupSubscriptionListener();
     if (!isSupportedPlatform) {
       _log('AdService initialized in non-mobile/test mode (no-op SDK).');
       if (!_sdkInitCompleter.isCompleted) _sdkInitCompleter.complete();
@@ -117,6 +127,26 @@ class AdService with WidgetsBindingObserver {
     } finally {
       if (!_sdkInitCompleter.isCompleted) _sdkInitCompleter.complete();
     }
+  }
+
+  void _setupSubscriptionListener() {
+    final subscriptions = _subscriptions;
+    if (subscriptions == null) return;
+    _subscriptionWorker?.dispose();
+    _subscriptionWorker = everAll(
+      [subscriptions.isPro, subscriptions.entitlementKnown],
+      (_) {
+        if (!adsAllowed) {
+          _log('Pro/unknown entitlement -> clearing all ad caches.');
+          _cancelInterReplenishTimer();
+          _disposeAppOpenCache(bumpGen: true);
+          _disposeInterstitialCache(bumpGen: true);
+          _disposeAllNativeQueues();
+        } else if (_hasEnteredHome) {
+          _scheduleInterstitialReplenish();
+        }
+      },
+    );
   }
 
   void _log(String msg) {
@@ -154,6 +184,13 @@ class AdService with WidgetsBindingObserver {
     _suppressNextHotOpen = true;
   }
 
+  /// Suppresses the next web-session return interstitial (e.g. when jumping
+  /// from WebSessionActivity directly to the Pro paywall).
+  void suppressNextWebBackAd() {
+    _returningFromWebSession = false;
+    _suppressNextHotOpen = true;
+  }
+
   /// Marks that the user is entering `WebSessionActivity`.
   void markEnteringWebSession() {
     _returningFromWebSession = true;
@@ -180,7 +217,7 @@ class AdService with WidgetsBindingObserver {
     // Just-in-time preload for Hot Start (`Open resume`) only when the user
     // actually backgrounds the app after leaving Splash.
     if (!inSplash.value &&
-        rc.adsGlobalEnabled.value &&
+        adsAllowed &&
         rc.hotOpenAdEnabled.value &&
         !_suppressNextHotOpen &&
         !_returningFromWebSession &&
@@ -233,7 +270,7 @@ class AdService with WidgetsBindingObserver {
   }
 
   void _onRemoteConfigUpdated() {
-    if (!rc.adsGlobalEnabled.value) {
+    if (!adsAllowed) {
       _log('Remote Config disabled ads -> clearing cached ads & timers.');
       _cancelInterReplenishTimer();
       _disposeAppOpenCache(bumpGen: true);
@@ -261,7 +298,9 @@ class AdService with WidgetsBindingObserver {
     // 2) Interstitial: only invalidate if the Interstitial unit ID changed.
     final interUnit = rc.activeInterstitialAdUnitId;
     if (_interstitialAd != null && _loadedInterUnitId != interUnit) {
-      _log('Interstitial Ad Unit ID changed -> invalidating cached InterstitialAd.');
+      _log(
+        'Interstitial Ad Unit ID changed -> invalidating cached InterstitialAd.',
+      );
       _disposeInterstitialCache(bumpGen: true);
     }
     if (inSplash.value &&
@@ -311,6 +350,17 @@ class AdService with WidgetsBindingObserver {
     }
     _nativeQueues.clear();
     _nativeLoadingCount.clear();
+    sharedNativeCachedCount.value = 0;
+    if (isSupportedPlatform &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(_clearNativeAndroidCache());
+    }
+  }
+
+  Future<void> _clearNativeAndroidCache() async {
+    try {
+      await _platformChannel.invokeMethod<void>('clearNativeAds');
+    } catch (_) {}
   }
 
   // ===========================================================================
@@ -325,7 +375,7 @@ class AdService with WidgetsBindingObserver {
   }
 
   void preloadAppOpen({bool forResume = false}) {
-    if (!isSupportedPlatform || !rc.adsGlobalEnabled.value) return;
+    if (!isSupportedPlatform || !adsAllowed) return;
     if (_isLoadingAppOpen || _isAppOpenValid) return;
     final adUnitId = (forResume || !inSplash.value)
         ? rc.activeAppOpenResumeAdUnitId
@@ -345,7 +395,7 @@ class AdService with WidgetsBindingObserver {
       request: const AdRequest(),
       adLoadCallback: AppOpenAdLoadCallback(
         onAdLoaded: (ad) {
-          if (gen != _appOpenLoadGen || !rc.adsGlobalEnabled.value) {
+          if (gen != _appOpenLoadGen || !adsAllowed) {
             ad.dispose();
             return;
           }
@@ -394,7 +444,7 @@ class AdService with WidgetsBindingObserver {
   }) async {
     if (!isSupportedPlatform) return;
     await ensureInitialized();
-    if (!rc.adsGlobalEnabled.value) return;
+    if (!adsAllowed) return;
     final style = rc.splashAdStyle.value;
     if (style <= 0) {
       _log('Cold Start Ad skipped (splash_ad_style = 0).');
@@ -459,7 +509,7 @@ class AdService with WidgetsBindingObserver {
     bool ignoreCooldown = false,
     Duration inFlightWait = const Duration(milliseconds: 1200),
   }) async {
-    if (!isSupportedPlatform || !rc.adsGlobalEnabled.value) return false;
+    if (!isSupportedPlatform || !adsAllowed) return false;
     if (!rc.hotOpenAdEnabled.value) {
       _log('Hot Start AppOpenAd skipped (hot_open_ad_enabled = false).');
       return false;
@@ -474,7 +524,9 @@ class AdService with WidgetsBindingObserver {
       );
       return false;
     }
-    if (!_isAppOpenValid && _isLoadingAppOpen && _appOpenLoadCompleter != null) {
+    if (!_isAppOpenValid &&
+        _isLoadingAppOpen &&
+        _appOpenLoadCompleter != null) {
       _log(
         'Hot Start AppOpenAd still loading -> waiting up to ${inFlightWait.inMilliseconds}ms...',
       );
@@ -484,7 +536,9 @@ class AdService with WidgetsBindingObserver {
       );
     }
     if (!_isAppOpenValid) {
-      _log('Hot Start AppOpenAd not ready on resume -> skipped (will preload on next pause).');
+      _log(
+        'Hot Start AppOpenAd not ready on resume -> skipped (will preload on next pause).',
+      );
       return false;
     }
     return _presentAppOpenAd(trigger: 'hot_start');
@@ -551,7 +605,7 @@ class AdService with WidgetsBindingObserver {
   /// avoiding wasted loads if the user leaves the app during cooldown.
   void _scheduleInterstitialReplenish() {
     _cancelInterReplenishTimer();
-    if (!rc.adsGlobalEnabled.value ||
+    if (!adsAllowed ||
         !_hasEnteredHome ||
         _wasInBackground ||
         _interstitialAd != null ||
@@ -566,21 +620,25 @@ class AdService with WidgetsBindingObserver {
       return;
     }
 
-    _log('Scheduled Interstitial preload in ${delaySec}s (5s before cooldown ends).');
+    _log(
+      'Scheduled Interstitial preload in ${delaySec}s (5s before cooldown ends).',
+    );
     _interReplenishTimer = Timer(Duration(seconds: delaySec), () {
       _interReplenishTimer = null;
-      if (!_wasInBackground && _hasEnteredHome && rc.adsGlobalEnabled.value) {
+      if (!_wasInBackground && _hasEnteredHome && adsAllowed) {
         preloadInterstitial();
       }
     });
   }
 
   void preloadInterstitial() {
-    if (!isSupportedPlatform || !rc.adsGlobalEnabled.value) return;
+    if (!isSupportedPlatform || !adsAllowed) return;
     if (_isLoadingInterstitial || _interstitialAd != null) return;
     final adUnitId = rc.activeInterstitialAdUnitId;
     if (adUnitId.isEmpty) {
-      _log('InterstitialAd skipped (ad_unit_interstitial is empty in Remote Config).');
+      _log(
+        'InterstitialAd skipped (ad_unit_interstitial is empty in Remote Config).',
+      );
       return;
     }
 
@@ -595,7 +653,7 @@ class AdService with WidgetsBindingObserver {
       request: const AdRequest(),
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
-          if (gen != _interLoadGen || !rc.adsGlobalEnabled.value) {
+          if (gen != _interLoadGen || !adsAllowed) {
             ad.dispose();
             return;
           }
@@ -642,7 +700,7 @@ class AdService with WidgetsBindingObserver {
     VoidCallback? onContinue,
     bool ignoreCooldown = false,
   }) async {
-    if (!isSupportedPlatform || !rc.adsGlobalEnabled.value || !configOn) {
+    if (!isSupportedPlatform || !adsAllowed || !configOn) {
       if (!configOn) {
         _log('Interstitial [$trigger] skipped (disabled in Remote Config).');
       }
@@ -651,7 +709,9 @@ class AdService with WidgetsBindingObserver {
     }
 
     if (isShowingFullScreenAd.value) {
-      _log('Interstitial [$trigger] skipped (another full-screen ad is showing).');
+      _log(
+        'Interstitial [$trigger] skipped (another full-screen ad is showing).',
+      );
       onContinue?.call();
       return false;
     }
@@ -726,17 +786,14 @@ class AdService with WidgetsBindingObserver {
   /// Preloads exactly 1 Native Ad for LanguagePage (called only for first-time
   /// users during Splash when `onboardingDone == false`).
   Future<void> preloadLanguageNativeAd() async {
-    if (!isSupportedPlatform || !rc.adsGlobalEnabled.value) return;
+    if (!isSupportedPlatform || !adsAllowed) return;
     final unitId = rc.activeNativeLangAdUnitId;
     if (unitId.isEmpty || rc.nativeLangStyle.value <= 0) return;
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         await _platformChannel.invokeMethod<int>(
           'preloadNativeAds',
-          <String, Object?>{
-            'adUnitId': unitId,
-            'fallbackAdUnitId': '',
-          },
+          <String, Object?>{'adUnitId': unitId, 'fallbackAdUnitId': ''},
         );
         _log('JIT preloading 1 Native Language ad ($unitId).');
       } catch (_) {}
@@ -747,17 +804,14 @@ class AdService with WidgetsBindingObserver {
 
   /// Preloads exactly 1 Native Ad for Onboarding step 3 when OnboardingPage opens.
   Future<void> preloadOnboardingNativeAd() async {
-    if (!isSupportedPlatform || !rc.adsGlobalEnabled.value) return;
+    if (!isSupportedPlatform || !adsAllowed) return;
     final unitId = rc.activeNativeOnboardingAdUnitId;
     if (unitId.isEmpty || rc.nativeOnboardingStyle.value <= 0) return;
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         await _platformChannel.invokeMethod<int>(
           'preloadNativeAds',
-          <String, Object?>{
-            'adUnitId': unitId,
-            'fallbackAdUnitId': '',
-          },
+          <String, Object?>{'adUnitId': unitId, 'fallbackAdUnitId': ''},
         );
         _log('JIT preloading 1 Native Onboarding ad ($unitId).');
       } catch (_) {}
@@ -767,7 +821,8 @@ class AdService with WidgetsBindingObserver {
   }
 
   Future<void> refreshNativeQueueCount() async {
-    if (!isSupportedPlatform || defaultTargetPlatform != TargetPlatform.android) {
+    if (!isSupportedPlatform ||
+        defaultTargetPlatform != TargetPlatform.android) {
       return;
     }
     try {
@@ -791,7 +846,7 @@ class AdService with WidgetsBindingObserver {
   /// Pops 1 preloaded `NativeAd` from the style queue (0ms delay) without
   /// blindly refilling the cache in the background.
   NativeAd? popCachedNativeAd(int style) {
-    if (!isSupportedPlatform || !rc.adsGlobalEnabled.value || style <= 0) {
+    if (!isSupportedPlatform || !adsAllowed || style <= 0) {
       return null;
     }
     final s = style.clamp(1, 6);
@@ -807,7 +862,7 @@ class AdService with WidgetsBindingObserver {
   }
 
   void replenishNativeQueue(int style, {bool useVideoTestId = false}) {
-    if (!isSupportedPlatform || !rc.adsGlobalEnabled.value || style <= 0) {
+    if (!isSupportedPlatform || !adsAllowed || style <= 0) {
       return;
     }
     final s = style.clamp(1, 6);
@@ -888,6 +943,7 @@ class AdService with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _configRevisionWorker?.dispose();
+    _subscriptionWorker?.dispose();
     _cancelInterReplenishTimer();
     _disposeAppOpenCache(bumpGen: true);
     _disposeInterstitialCache(bumpGen: true);

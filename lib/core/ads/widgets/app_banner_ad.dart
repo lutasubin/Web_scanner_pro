@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../../di/di.dart';
+import '../../purchases/subscription_service.dart';
 import '../ad_service.dart';
 import '../remote_config_service.dart';
 
@@ -74,11 +75,18 @@ class _AppBannerAdState extends State<AppBannerAd> {
           rc.adsGlobalEnabled,
           widget.enabledFlag,
           _effectiveCollapsibleRx(rc),
+          if (services.isRegistered<SubscriptionService>())
+            services<SubscriptionService>().isPro,
+          if (services.isRegistered<SubscriptionService>())
+            services<SubscriptionService>().entitlementKnown,
         ],
         (_) {
           if (!mounted) return;
+          final adService = services.isRegistered<AdService>()
+              ? services<AdService>()
+              : null;
           final shouldShow =
-              rc.adsGlobalEnabled.value && widget.enabledFlag.value;
+              (adService?.adsAllowed ?? false) && widget.enabledFlag.value;
           final wantCollapsible = _effectiveCollapsibleRx(rc).value;
           final wantUnitId = wantCollapsible
               ? rc.activeCollapsibleBannerAdUnitId
@@ -163,7 +171,7 @@ class _AppBannerAdState extends State<AppBannerAd> {
     final adService = services<AdService>();
     final rc = services<RemoteConfigService>();
     if (!adService.isSupportedPlatform) return;
-    if (!rc.adsGlobalEnabled.value || !widget.enabledFlag.value) return;
+    if (!adService.adsAllowed || !widget.enabledFlag.value) return;
 
     _iosLoading = true;
     final width = MediaQuery.sizeOf(context).width.truncate();
@@ -264,7 +272,7 @@ class _AppBannerAdState extends State<AppBannerAd> {
     }
 
     return Obx(() {
-      final enabled = rc.adsGlobalEnabled.value && widget.enabledFlag.value;
+      final enabled = adService.adsAllowed && widget.enabledFlag.value;
       if (!enabled) return const SizedBox.shrink();
 
       final isCollapsible = _effectiveCollapsibleRx(rc).value;
@@ -307,13 +315,13 @@ class _AppBannerAdState extends State<AppBannerAd> {
                 ),
                 onCreatePlatformView: (params) =>
                     PlatformViewsService.initExpensiveAndroidView(
-                      id: params.id,
-                      viewType: viewType,
-                      layoutDirection: TextDirection.ltr,
-                      creationParams: creationParams,
-                      creationParamsCodec: const StandardMessageCodec(),
-                      onFocus: () => params.onFocusChanged(true),
-                    )
+                        id: params.id,
+                        viewType: viewType,
+                        layoutDirection: TextDirection.ltr,
+                        creationParams: creationParams,
+                        creationParamsCodec: const StandardMessageCodec(),
+                        onFocus: () => params.onFocusChanged(true),
+                      )
                       ..addOnPlatformViewCreatedListener(
                         params.onPlatformViewCreated,
                       )

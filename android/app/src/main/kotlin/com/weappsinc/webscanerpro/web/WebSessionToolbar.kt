@@ -25,6 +25,7 @@ class WebSessionToolbar(
     private val activity: Activity,
     private val sessions: List<StoredWebSession>,
     private val currentId: String,
+    private val isPro: Boolean,
     private val onClose: () -> Unit,
     private val onSelect: (String) -> Unit,
     private val onAdd: () -> Unit,
@@ -227,8 +228,9 @@ class WebSessionToolbar(
         lateinit var popup: PopupWindow
         sessions.forEachIndexed { idx, item ->
             val palette = ACCOUNT_PALETTES[idx % ACCOUNT_PALETTES.size]
+            val locked = !isPro && idx >= 1
             panel.addView(
-                profileRow(item, item.id == currentId, palette.first, palette.second) {
+                profileRow(item, item.id == currentId, locked, palette.first, palette.second) {
                     popup.dismiss()
                     onSelect(item.id)
                 },
@@ -243,7 +245,14 @@ class WebSessionToolbar(
                 },
             )
             panel.addView(
-                menuRow(R.drawable.ic_web_person_add, "Thêm tài khoản", false, GREEN, PALE_GREEN) {
+                menuRow(
+                    R.drawable.ic_web_person_add,
+                    "Thêm tài khoản",
+                    selected = false,
+                    locked = !isPro && sessions.isNotEmpty(),
+                    accent = GREEN,
+                    paleBg = PALE_GREEN,
+                ) {
                     popup.dismiss()
                     onAdd()
                 },
@@ -262,15 +271,17 @@ class WebSessionToolbar(
     private fun profileRow(
         item: StoredWebSession,
         selected: Boolean,
+        locked: Boolean,
         accent: Int,
         paleBg: Int,
         click: () -> Unit,
-    ): View = menuRow(R.drawable.ic_web_account, item.name, selected, accent, paleBg, click)
+    ): View = menuRow(R.drawable.ic_web_account, item.name, selected, locked, accent, paleBg, click)
 
     private fun menuRow(
         icon: Int,
         label: String,
         selected: Boolean,
+        locked: Boolean,
         accent: Int,
         paleBg: Int,
         click: () -> Unit,
@@ -310,7 +321,17 @@ class WebSessionToolbar(
                 marginStart = dp(12)
             },
         )
-        if (selected) {
+        if (locked) {
+            addView(
+                ImageView(activity).apply {
+                    setImageResource(android.R.drawable.ic_lock_idle_lock)
+                    imageTintList = ColorStateList.valueOf(0xFF8C9690.toInt())
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                },
+                LinearLayout.LayoutParams(dp(34), dp(34)),
+            )
+        } else if (selected) {
             addView(
                 ImageView(activity).apply {
                     setImageResource(R.drawable.ic_web_check)

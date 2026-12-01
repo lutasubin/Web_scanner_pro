@@ -9,5 +9,6 @@ Người dùng yêu cầu nghiên cứu ứng dụng tham chiếu, viết tài l
 3. [Kiến trúc và hợp đồng Flutter/Android](03_ARCHITECTURE.md)
 4. [Kế hoạch triển khai và tiêu chí nghiệm thu](04_IMPLEMENTATION_PLAN.md)
 5. [Kết quả triển khai, kiểm thử và phần còn lại](05_DELIVERY.md)
+6. [Kế hoạch UI/UX và subscription Web Scanner Pro](07_PRO_SUBSCRIPTION_PLAN.md)
 
 Đọc 01 để hiểu sản phẩm gốc; đọc 02 để biết base cam kết gì; 05 là nguồn sự thật về phần đã thực sự chạy và kiểm chứng. Có source code không đồng nghĩa đã kiểm chứng trên tài khoản WhatsApp thật.

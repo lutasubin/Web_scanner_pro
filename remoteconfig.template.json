@@ -210,6 +210,13 @@
       "description": "Hiện Interstitial khi bấm Back thoát khỏi Saved Files / Downloads (trigger: downloads_back)",
       "valueType": "BOOLEAN"
     },
+    "inter_paywall_close": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Hiện Interstitial sau khi người dùng Free đóng màn Pro bằng nút X",
+      "valueType": "BOOLEAN"
+    },
     "banner_home_enabled": {
       "defaultValue": {
         "value": "true"

@@ -12,6 +12,7 @@ import 'core/analytics/analytics_service.dart';
 import 'core/di/di.dart';
 import 'core/localization/app_translations.dart';
 import 'core/repositories/preferences_repository.dart';
+import 'core/purchases/subscription_service.dart';
 import 'firebase_options.dart';
 
 void main() {
@@ -20,12 +21,15 @@ void main() {
 
   // Synchronously register lazy singletons (0ms) and immediately launch UI without any await.
   registerLazyDependencies();
+  // Billing updates must be observed before the first frame so no purchase
+  // result delivered during startup is missed.
+  services<SubscriptionService>().startListening();
   runApp(const WebScannerApp());
 
   // Fire-and-forget all heavy/IO initializations in the background using unawaited.
   unawaited(_loadPreferencesInBackground());
   unawaited(_initFirebaseAndRemoteConfig());
-  unawaited(_initAdsInBackground());
+  unawaited(_initPurchasesAndAds());
 }
 
 Future<void> _loadPreferencesInBackground() async {
@@ -33,7 +37,8 @@ Future<void> _loadPreferencesInBackground() async {
     final prefs = services<PreferencesRepository>();
     await prefs.load();
     final code = prefs.value.value.languageCode;
-    if (supportedAppLocales.contains(code) && Get.locale?.languageCode != code) {
+    if (supportedAppLocales.contains(code) &&
+        Get.locale?.languageCode != code) {
       await Get.updateLocale(Locale(code));
     }
   } catch (_) {
@@ -54,8 +59,9 @@ Future<void> _initFirebaseAndRemoteConfig() async {
   } catch (_) {}
 }
 
-Future<void> _initAdsInBackground() async {
+Future<void> _initPurchasesAndAds() async {
   try {
+    await services<SubscriptionService>().initialize();
     await services<AdService>().init();
   } catch (_) {}
 }

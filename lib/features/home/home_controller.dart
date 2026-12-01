@@ -4,7 +4,10 @@ import '../../core/ads/ad_service.dart';
 import '../../core/ads/remote_config_service.dart';
 import '../../core/di/di.dart';
 import '../../core/platform/app_platform.dart';
+import '../../core/purchases/pro_access_service.dart';
+import '../../core/purchases/subscription_service.dart';
 import '../../core/repositories/preferences_repository.dart';
+import '../../core/router/app_routes.dart';
 import '../../core/services/rate_prompt_service.dart';
 import '../../core/viewmodels/task_controller.dart';
 import '../history/history_controller.dart';
@@ -12,9 +15,10 @@ import '../sessions/web_session.dart';
 import '../statuses/statuses_controller.dart';
 
 class HomeController extends TaskController {
-  HomeController(this._platform);
+  HomeController(this._platform, [this._subscriptions]);
 
   final AppPlatform _platform;
+  final SubscriptionService? _subscriptions;
   final sessions = <WebSession>[].obs;
   final showHandCoachmark = false.obs;
 
@@ -44,6 +48,13 @@ class HomeController extends TaskController {
       }
       return;
     }
+    if (route == AppRoutes.pro && services.isRegistered<ProAccessService>()) {
+      if (services.isRegistered<AdService>()) {
+        services<AdService>().suppressNextWebBackAd();
+      }
+      await services<ProAccessService>().openPaywall(ProSource.secondAccount);
+      return;
+    }
     await Get.toNamed<void>(route);
   }
 
@@ -52,6 +63,12 @@ class HomeController extends TaskController {
       if (session.isActive) return session;
     }
     return sessions.isEmpty ? null : sessions.first;
+  }
+
+  bool canUseSession(String id) {
+    if (_subscriptions?.isPro.value ?? true) return true;
+    final index = sessions.indexWhere((session) => session.id == id);
+    return index < 0 || index < 1;
   }
 
   Future<void> load() => perform(_loadSessions);
@@ -82,6 +99,10 @@ class HomeController extends TaskController {
   }
 
   Future<void> openSession(String id) => perform(() async {
+    if (!canUseSession(id)) {
+      notice.value = 'pro_account_limit'.tr;
+      return;
+    }
     await dismissHandCoachmark();
     await _launchWebSessionWithAds(id);
     await _loadSessions();
@@ -95,6 +116,10 @@ class HomeController extends TaskController {
     }
     final session = activeSession;
     if (session != null) {
+      if (!canUseSession(session.id)) {
+        notice.value = 'pro_account_limit'.tr;
+        return;
+      }
       await _launchWebSessionWithAds(session.id);
       await _loadSessions();
     }
@@ -113,7 +138,7 @@ class HomeController extends TaskController {
           ? rc.activeCollapsibleBannerAdUnitId
           : rc.activeBannerAdUnitId;
       bannerEnabled =
-          rc.adsGlobalEnabled.value &&
+          adService.adsAllowed &&
           rc.bannerWebEnabled.value &&
           bannerAdUnitId.isNotEmpty;
       await adService.showInterstitial(
@@ -127,6 +152,7 @@ class HomeController extends TaskController {
     }
     await _platform.invoke<void>('openSession', {
       'id': id,
+      'isPro': _subscriptions?.isPro.value ?? false,
       'bannerEnabled': bannerEnabled,
       'bannerCollapsible': bannerCollapsible,
       'bannerAdUnitId': bannerAdUnitId,

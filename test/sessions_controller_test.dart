@@ -1,7 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web_scanner_pro/core/platform/app_platform.dart';
+import 'package:web_scanner_pro/core/purchases/subscription_service.dart';
 import 'package:web_scanner_pro/features/sessions/sessions_controller.dart';
+
+import 'helpers/fake_billing_gateway.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -73,5 +76,27 @@ void main() {
     await controller.delete('user_sales');
     expect(controller.sessions.single.id, 'personal');
     controller.dispose();
+  });
+
+  test('Free stops account creation after one session', () async {
+    final gateway = FakeBillingGateway();
+    final subscriptions = SubscriptionService(gateway);
+    final controller = SessionsController(
+      AppPlatform(channel: channel),
+      subscriptions,
+    );
+
+    await controller.load();
+    expect(controller.planLimitReached, isTrue);
+    expect(controller.canCreate, isFalse);
+
+    await controller.create('Tài khoản thứ hai');
+
+    expect(records, hasLength(1));
+    expect(controller.notice.value, isNotEmpty);
+
+    controller.dispose();
+    subscriptions.dispose();
+    await gateway.dispose();
   });
 }

@@ -8,6 +8,8 @@ import '../../core/ads/remote_config_service.dart';
 import '../../core/ads/widgets/app_banner_ad.dart';
 import '../../core/di/di.dart';
 import '../../core/platform/app_platform.dart';
+import '../../core/purchases/pro_access_service.dart';
+import '../../core/purchases/subscription_service.dart';
 import '../../core/repositories/preferences_repository.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/widgets/rate_app_dialog.dart';
@@ -50,9 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _shareApp(BuildContext context) async {
     try {
-      await SharePlus.instance.share(
-        ShareParams(text: kPlayStoreUrl),
-      );
+      await SharePlus.instance.share(ShareParams(text: kPlayStoreUrl));
     } on MissingPluginException {
       await Clipboard.setData(const ClipboardData(text: kPlayStoreUrl));
       if (!context.mounted) return;
@@ -73,10 +73,9 @@ class _SettingsPageState extends State<SettingsPage> {
       final platform = services.isRegistered<AppPlatform>()
           ? services<AppPlatform>()
           : AppPlatform();
-      await platform.invoke<void>(
-        'openExternalUrl',
-        const {'url': _kPrivacyPolicyUrl},
-      );
+      await platform.invoke<void>('openExternalUrl', const {
+        'url': _kPrivacyPolicyUrl,
+      });
     } catch (_) {
       await Clipboard.setData(const ClipboardData(text: _kPrivacyPolicyUrl));
       if (!context.mounted) return;
@@ -127,6 +126,20 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
               children: [
                 _SettingRowCard(
+                  key: const Key('settings-pro'),
+                  icon: Icons.workspace_premium_rounded,
+                  title: 'pro_title'.tr,
+                  trailing:
+                      services.isRegistered<SubscriptionService>() &&
+                          services<SubscriptionService>().isPro.value
+                      ? const _ProActiveBadge()
+                      : null,
+                  onTap: () => services<ProAccessService>().openPaywall(
+                    ProSource.settings,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _SettingRowCard(
                   key: const Key('settings-language'),
                   icon: Icons.language_rounded,
                   title: 'language'.tr,
@@ -167,11 +180,35 @@ class _SettingsPageState extends State<SettingsPage> {
       return Obx(() {
         final prefs = services<PreferencesRepository>().value.value;
         final _ = (prefs.languageCode, prefs.ratedStars);
+        if (services.isRegistered<SubscriptionService>()) {
+          services<SubscriptionService>().isPro.value;
+        }
         return buildContent();
       });
     }
     return buildContent();
   }
+}
+
+class _ProActiveBadge extends StatelessWidget {
+  const _ProActiveBadge();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: const Color(0xFFDDF8E9),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      'pro_active'.tr,
+      style: const TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w900,
+        color: Color(0xFF087A47),
+      ),
+    ),
+  );
 }
 
 class _RatedStarsBadge extends StatelessWidget {
@@ -250,10 +287,7 @@ class _SettingRowCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (trailing != null) ...[
-                trailing!,
-                const SizedBox(width: 6),
-              ],
+              if (trailing != null) ...[trailing!, const SizedBox(width: 6)],
               const Icon(
                 Icons.chevron_right_rounded,
                 size: 24,

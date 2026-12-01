@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../../di/di.dart';
+import '../../purchases/subscription_service.dart';
 import '../ad_service.dart';
 import '../ad_test_ids.dart';
 import '../remote_config_service.dart';
@@ -76,6 +77,10 @@ class _AppNativeAdState extends State<AppNativeAd> {
             rc.configRevision,
             rc.adsGlobalEnabled,
             if (widget.styleRx != null) widget.styleRx!,
+            if (services.isRegistered<SubscriptionService>())
+              services<SubscriptionService>().isPro,
+            if (services.isRegistered<SubscriptionService>())
+              services<SubscriptionService>().entitlementKnown,
           ],
           (_) {
             if (!mounted) return;
@@ -127,10 +132,9 @@ class _AppNativeAdState extends State<AppNativeAd> {
     setState(() {
       _isCollabCollapsed = next;
     });
-    _androidViewChannel?.invokeMethod<void>(
-      'setCollapsed',
-      <String, Object?>{'collapsed': next},
-    );
+    _androidViewChannel?.invokeMethod<void>('setCollapsed', <String, Object?>{
+      'collapsed': next,
+    });
   }
 
   String _resolvePrimaryAdUnitId(int style, RemoteConfigService rc) {
@@ -140,9 +144,7 @@ class _AppNativeAdState extends State<AppNativeAd> {
     if (widget.placement == 'onboarding_page') {
       return rc.activeNativeOnboardingAdUnitId;
     }
-    return style == 6
-        ? rc.activeNativeCollabAdUnitId
-        : rc.activeNativeAdUnitId;
+    return style == 6 ? rc.activeNativeCollabAdUnitId : rc.activeNativeAdUnitId;
   }
 
   void _loadIosAdForCurrentStyle() {
@@ -157,7 +159,7 @@ class _AppNativeAdState extends State<AppNativeAd> {
 
     final style = _effectiveStyle;
     final primaryUnitId = _resolvePrimaryAdUnitId(style, rc);
-    if (!rc.adsGlobalEnabled.value || style <= 0 || primaryUnitId.isEmpty) {
+    if (!adService.adsAllowed || style <= 0 || primaryUnitId.isEmpty) {
       _disposeIosAd();
       if (mounted) setState(() {});
       return;
@@ -284,7 +286,7 @@ class _AppNativeAdState extends State<AppNativeAd> {
     if (widget.styleRx != null) {
       return Obx(() {
         final style = _effectiveStyle;
-        if (!rc.adsGlobalEnabled.value || style <= 0) {
+        if (!adService.adsAllowed || style <= 0) {
           return const SizedBox.shrink();
         }
         return _buildPlatformAd(style, rc);
@@ -292,7 +294,7 @@ class _AppNativeAdState extends State<AppNativeAd> {
     }
 
     final style = _effectiveStyle;
-    if (!rc.adsGlobalEnabled.value || style <= 0) {
+    if (!adService.adsAllowed || style <= 0) {
       return const SizedBox.shrink();
     }
     return _buildPlatformAd(style, rc);
@@ -311,10 +313,7 @@ class _AppNativeAdState extends State<AppNativeAd> {
         color: const Color(0xFFF5F5F5),
         child: SizedBox(
           width: double.infinity,
-          height: heightForStyle(
-            style,
-            isCollabCollapsed: _isCollabCollapsed,
-          ),
+          height: heightForStyle(style, isCollabCollapsed: _isCollabCollapsed),
           child: AndroidView(
             key: ValueKey<String>(
               'dual_app_native_${widget.placement}_${style}_${adUnitId}_$_reloadToken',
@@ -372,10 +371,7 @@ class _AppNativeAdState extends State<AppNativeAd> {
     if (_iosLoaded && _iosNativeAd != null && _lastStyle == style) {
       return SizedBox(
         width: double.infinity,
-        height: heightForStyle(
-          style,
-          isCollabCollapsed: _isCollabCollapsed,
-        ),
+        height: heightForStyle(style, isCollabCollapsed: _isCollabCollapsed),
         child: AdWidget(ad: _iosNativeAd!),
       );
     }
@@ -537,10 +533,7 @@ class _NativeAdTemplatePreviewState extends State<NativeAdTemplatePreview> {
                       'Mutual Funds',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF666666),
-                      ),
+                      style: TextStyle(fontSize: 12, color: Color(0xFF666666)),
                     ),
                   ),
                 ],

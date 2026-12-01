@@ -52,12 +52,14 @@ class WebBridge(private val activity: Activity) {
                 "deleteSession" -> delete(id, result)
                 else -> {
                     store.select(id)
+                    val isPro = call.argument<Boolean>("isPro") ?: false
                     val bannerEnabled = call.argument<Boolean>("bannerEnabled") ?: true
                     val bannerCollapsible = call.argument<Boolean>("bannerCollapsible") ?: true
                     val bannerAdUnitId = call.argument<String>("bannerAdUnitId").orEmpty()
                     activity.startActivity(
                         Intent(activity, WebSessionActivity::class.java)
                             .putExtra("id", id)
+                            .putExtra("is_pro", isPro)
                             .putExtra("banner_enabled", bannerEnabled)
                             .putExtra("banner_collapsible", bannerCollapsible)
                             .putExtra("banner_ad_unit_id", bannerAdUnitId)

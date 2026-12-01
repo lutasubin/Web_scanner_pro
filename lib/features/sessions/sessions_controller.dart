@@ -5,13 +5,15 @@ import '../../core/ads/remote_config_service.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/di/di.dart';
 import '../../core/platform/app_platform.dart';
+import '../../core/purchases/subscription_service.dart';
 import '../../core/services/rate_prompt_service.dart';
 import '../../core/viewmodels/task_controller.dart';
 import 'web_session.dart';
 
 class SessionsController extends TaskController {
-  SessionsController(this._platform);
+  SessionsController(this._platform, [this._subscriptions]);
   final AppPlatform _platform;
+  final SubscriptionService? _subscriptions;
   final multiProfile = false.obs;
   final sessions = <WebSession>[].obs;
   final reorderMode = false.obs;
@@ -28,7 +30,12 @@ class SessionsController extends TaskController {
     );
   }
 
-  bool get canCreate => sessions.isEmpty || multiProfile.value;
+  bool get isPro => _subscriptions?.isPro.value ?? true;
+  bool get deviceCanCreate => sessions.isEmpty || multiProfile.value;
+  bool get planLimitReached => !isPro && sessions.isNotEmpty;
+  bool get canCreate => deviceCanCreate && !planLimitReached;
+
+  bool canUseSessionAt(int index) => isPro || index < 1;
 
   void toggleReorderMode() => reorderMode.value = !reorderMode.value;
 
@@ -53,6 +60,11 @@ class SessionsController extends TaskController {
   }
 
   Future<void> open(String id) => perform(() async {
+    final index = sessions.indexWhere((session) => session.id == id);
+    if (index >= 0 && !canUseSessionAt(index)) {
+      notice.value = 'pro_account_limit'.tr;
+      return;
+    }
     var bannerEnabled = true;
     var bannerCollapsible = true;
     var bannerAdUnitId = '';
@@ -65,7 +77,7 @@ class SessionsController extends TaskController {
           ? rc.activeCollapsibleBannerAdUnitId
           : rc.activeBannerAdUnitId;
       bannerEnabled =
-          rc.adsGlobalEnabled.value &&
+          adService.adsAllowed &&
           rc.bannerWebEnabled.value &&
           bannerAdUnitId.isNotEmpty;
       await adService.showInterstitial(
@@ -79,6 +91,7 @@ class SessionsController extends TaskController {
     }
     await _platform.invoke<void>('openSession', {
       'id': id,
+      'isPro': isPro,
       'bannerEnabled': bannerEnabled,
       'bannerCollapsible': bannerCollapsible,
       'bannerAdUnitId': bannerAdUnitId,
@@ -90,13 +103,19 @@ class SessionsController extends TaskController {
     success: 'Đã xóa dữ liệu đăng nhập của người dùng.',
   );
 
-  Future<void> create(String name) => perform(() async {
-    await _platform.invoke<void>('createSession', {'name': name.trim()});
-    if (services.isRegistered<AnalyticsService>()) {
-      services<AnalyticsService>().logEvent('add_account');
+  Future<void> create(String name) {
+    if (planLimitReached) {
+      notice.value = 'pro_account_limit'.tr;
+      return Future<void>.value();
     }
-    await _loadSessions();
-  }, success: 'Account added.');
+    return perform(() async {
+      await _platform.invoke<void>('createSession', {'name': name.trim()});
+      if (services.isRegistered<AnalyticsService>()) {
+        services<AnalyticsService>().logEvent('add_account');
+      }
+      await _loadSessions();
+    }, success: 'Account added.');
+  }
 
   Future<void> rename(String id, String name) => perform(() async {
     await _platform.invoke<void>('renameSession', {

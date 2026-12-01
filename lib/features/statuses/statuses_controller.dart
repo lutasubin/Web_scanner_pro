@@ -66,9 +66,7 @@ class StatusesController extends TaskController {
 
     final fileValues = await _platform.readList('listFiles');
     savedItems.assignAll(
-      fileValues
-          .map(MediaRecord.fromMap)
-          .where((e) => e.isImage || e.isVideo),
+      fileValues.map(MediaRecord.fromMap).where((e) => e.isImage || e.isVideo),
     );
     selectedIds.removeWhere(
       (id) =>

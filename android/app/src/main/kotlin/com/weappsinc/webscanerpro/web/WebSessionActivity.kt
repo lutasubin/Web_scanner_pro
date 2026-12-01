@@ -59,6 +59,7 @@ class WebSessionActivity : ComponentActivity() {
         private set
     private var webView: FixedWidthWebView? = null
     private var bannerAdView: AdView? = null
+    private var isPro: Boolean = false
     private var bannerEnabled: Boolean = true
     private var bannerCollapsible: Boolean = true
     private var bannerAdUnitId: String = TEST_BANNER_AD_UNIT_ID
@@ -146,6 +147,7 @@ class WebSessionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sessionId = intent.getStringExtra("id") ?: "personal"
+        isPro = intent.getBooleanExtra("is_pro", false)
         bannerEnabled = intent.getBooleanExtra("banner_enabled", true)
         bannerCollapsible = intent.getBooleanExtra("banner_collapsible", true)
         bannerAdUnitId = intent.getStringExtra("banner_ad_unit_id")
@@ -230,6 +232,7 @@ class WebSessionActivity : ComponentActivity() {
             activity = this,
             sessions = sessions,
             currentId = sessionId,
+            isPro = isPro,
             onClose = { handleWebBack(view) },
             onSelect = ::switchSession,
             onAdd = ::showCreateAccount,
@@ -892,10 +895,17 @@ class WebSessionActivity : ComponentActivity() {
 
     private fun switchSession(id: String) {
         if (id == sessionId) return
-        WebSessionStore(this).select(id)
+        val store = WebSessionStore(this)
+        val index = store.list().indexOfFirst { it.id == id }
+        if (!isPro && index >= 1) {
+            openProPaywall()
+            return
+        }
+        store.select(id)
         startActivity(
             Intent(this, WebSessionActivity::class.java)
                 .putExtra("id", id)
+                .putExtra("is_pro", isPro)
                 .putExtra("banner_enabled", bannerEnabled)
                 .putExtra("banner_collapsible", bannerCollapsible)
                 .putExtra("banner_ad_unit_id", bannerAdUnitId)
@@ -903,7 +913,29 @@ class WebSessionActivity : ComponentActivity() {
         finish()
     }
 
+    private fun openProPaywall() {
+        try {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("open_route", "/pro")
+            }
+            startActivity(intent)
+            finish()
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "Tài khoản thứ hai yêu cầu Web Scanner Pro.",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
     private fun showCreateAccount() {
+        val sessions = WebSessionStore(this).list()
+        if (!isPro && sessions.isNotEmpty()) {
+            openProPaywall()
+            return
+        }
         if (!WebBridge.supportsProfiles()) {
             Toast.makeText(
                 this,
@@ -912,7 +944,6 @@ class WebSessionActivity : ComponentActivity() {
             ).show()
             return
         }
-        val sessions = WebSessionStore(this).list()
         if (sessions.size >= 5) {
             Toast.makeText(this, "Hỗ trợ tối đa 5 tài khoản song song.", Toast.LENGTH_SHORT).show()
             return

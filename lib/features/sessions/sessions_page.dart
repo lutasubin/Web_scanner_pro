@@ -5,6 +5,7 @@ import '../../core/ads/remote_config_service.dart';
 import '../../core/ads/widgets/app_banner_ad.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/di/di.dart';
+import '../../core/purchases/pro_access_service.dart';
 import '../../core/widgets/confirm_action.dart';
 import '../../core/widgets/task_feedback.dart';
 import '../help/how_to_use_page.dart';
@@ -53,8 +54,20 @@ class _SessionsPageState extends State<SessionsPage>
   }
 
   Future<void> _create() async {
+    if (controller.planLimitReached) {
+      await services<ProAccessService>().openPaywall(ProSource.secondAccount);
+      return;
+    }
     final name = await _askForName();
     if (name != null) await controller.create(name);
+  }
+
+  Future<void> _open(WebSession session, int index) async {
+    if (!controller.canUseSessionAt(index)) {
+      await services<ProAccessService>().openPaywall(ProSource.secondAccount);
+      return;
+    }
+    await controller.open(session.id);
   }
 
   Future<void> _rename(WebSession session) async {
@@ -83,8 +96,7 @@ class _SessionsPageState extends State<SessionsPage>
       bottomNavigationBar: services.isRegistered<RemoteConfigService>()
           ? AppBannerAd(
               placement: 'accounts_page',
-              enabledFlag:
-                  services<RemoteConfigService>().bannerHomeEnabled,
+              enabledFlag: services<RemoteConfigService>().bannerHomeEnabled,
               collapsibleFlag:
                   services<RemoteConfigService>().bannerHomeCollapsible,
             )
@@ -159,8 +171,9 @@ class _SessionsPageState extends State<SessionsPage>
                           child: SessionCard(
                             title: session.name,
                             enabled: supported && !controller.busy.value,
+                            locked: !controller.canUseSessionAt(index),
                             paletteIndex: index,
-                            onOpen: () => controller.open(session.id),
+                            onOpen: () => _open(session, index),
                             onRename: () => _rename(session),
                             onReorder: controller.toggleReorderMode,
                             onDelete: canDelete ? () => _delete(session) : null,
@@ -168,10 +181,13 @@ class _SessionsPageState extends State<SessionsPage>
                         );
                       }),
                       AddAccountCard(
-                        enabled: controller.canCreate && !controller.busy.value,
+                        enabled:
+                            controller.deviceCanCreate &&
+                            !controller.busy.value,
+                        locked: controller.planLimitReached,
                         onTap: _create,
                       ),
-                      if (!controller.canCreate) ...[
+                      if (!controller.deviceCanCreate) ...[
                         const SizedBox(height: 10),
                         Text(
                           'Update Android System WebView to add another account.',

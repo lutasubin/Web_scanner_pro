@@ -14,4 +14,5 @@ class AppRoutes {
   static const guideNotify = '/guide-notify';
   static const guideStorage = '/guide-storage';
   static const adsDebug = '/ads-debug';
+  static const pro = '/pro';
 }

@@ -16,6 +16,7 @@ class SessionCard extends StatelessWidget {
     this.paletteIndex = 0,
     this.reorderMode = false,
     this.dragIndex,
+    this.locked = false,
   });
 
   final String title;
@@ -27,6 +28,7 @@ class SessionCard extends StatelessWidget {
   final int paletteIndex;
   final bool reorderMode;
   final int? dragIndex;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -52,6 +54,15 @@ class SessionCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (locked)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Icon(
+                    Icons.lock_rounded,
+                    size: 19,
+                    color: Color(0xFF08A85C),
+                  ),
+                ),
               if (reorderMode && dragIndex != null)
                 ReorderableDragStartListener(
                   index: dragIndex!,
@@ -127,10 +138,16 @@ class SessionCard extends StatelessWidget {
 }
 
 class AddAccountCard extends StatelessWidget {
-  const AddAccountCard({super.key, required this.enabled, required this.onTap});
+  const AddAccountCard({
+    super.key,
+    required this.enabled,
+    required this.onTap,
+    this.locked = false,
+  });
 
   final bool enabled;
   final VoidCallback onTap;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -159,7 +176,7 @@ class AddAccountCard extends StatelessWidget {
                 ),
               ),
               Icon(
-                Icons.arrow_forward_rounded,
+                locked ? Icons.lock_rounded : Icons.arrow_forward_rounded,
                 size: 24,
                 color: enabled
                     ? const Color(0xFF1C1F1D)

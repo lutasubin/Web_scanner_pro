@@ -49,6 +49,7 @@ class RemoteConfigService {
   final interDirectChatBack = false.obs;
   final interFilesInto = true.obs;
   final interFilesBack = true.obs;
+  final interPaywallClose = true.obs;
 
   // Banner Placement Switches
   final bannerHomeEnabled = true.obs;
@@ -70,7 +71,8 @@ class RemoteConfigService {
   final adUnitInterstitialIos = AdTestIds.iosInterstitialId.obs;
   final adUnitBannerAndroid = AdTestIds.androidAdaptiveBannerId.obs;
   final adUnitBannerIos = AdTestIds.iosAdaptiveBannerId.obs;
-  final adUnitBannerCollapsibleAndroid = AdTestIds.androidCollapsibleBannerId.obs;
+  final adUnitBannerCollapsibleAndroid =
+      AdTestIds.androidCollapsibleBannerId.obs;
   final adUnitBannerCollapsibleIos = AdTestIds.iosCollapsibleBannerId.obs;
   final adUnitNativeAndroid = AdTestIds.androidNativePrimaryId.obs;
   final adUnitNativeLangAndroid = AdTestIds.androidNativeLangId.obs;
@@ -92,10 +94,11 @@ class RemoteConfigService {
           .trim();
 
   String get activeAppOpenResumeAdUnitId {
-    final resumeId = (defaultTargetPlatform == TargetPlatform.iOS
-            ? adUnitAppOpenResumeIos.value
-            : adUnitAppOpenResumeAndroid.value)
-        .trim();
+    final resumeId =
+        (defaultTargetPlatform == TargetPlatform.iOS
+                ? adUnitAppOpenResumeIos.value
+                : adUnitAppOpenResumeAndroid.value)
+            .trim();
     return resumeId.isNotEmpty ? resumeId : activeAppOpenAdUnitId;
   }
 
@@ -124,10 +127,11 @@ class RemoteConfigService {
           .trim();
 
   String get activeNativeLangAdUnitId {
-    final langId = (defaultTargetPlatform == TargetPlatform.iOS
-            ? adUnitNativeLangIos.value
-            : adUnitNativeLangAndroid.value)
-        .trim();
+    final langId =
+        (defaultTargetPlatform == TargetPlatform.iOS
+                ? adUnitNativeLangIos.value
+                : adUnitNativeLangAndroid.value)
+            .trim();
     return langId.isNotEmpty ? langId : activeNativeAdUnitId;
   }
 
@@ -138,10 +142,11 @@ class RemoteConfigService {
           .trim();
 
   String get activeNativeCollabAdUnitId {
-    final collabId = (defaultTargetPlatform == TargetPlatform.iOS
-            ? adUnitNativeCollabIos.value
-            : adUnitNativeCollabAndroid.value)
-        .trim();
+    final collabId =
+        (defaultTargetPlatform == TargetPlatform.iOS
+                ? adUnitNativeCollabIos.value
+                : adUnitNativeCollabAndroid.value)
+            .trim();
     return collabId.isNotEmpty ? collabId : activeNativeAdUnitId;
   }
 
@@ -189,6 +194,7 @@ class RemoteConfigService {
     'inter_direct_chat_back': false,
     'inter_files_into': true,
     'inter_files_back': true,
+    'inter_paywall_close': true,
     'banner_home_enabled': true,
     'banner_home_collapsible': true,
     'banner_settings_enabled': true,
@@ -332,7 +338,9 @@ class RemoteConfigService {
       defaultVal: 5,
       maxStyle: 6,
     );
-    nativeHomeCollabStyle.value = rc.getInt('native_home_collab_style').clamp(0, 6);
+    nativeHomeCollabStyle.value = rc
+        .getInt('native_home_collab_style')
+        .clamp(0, 6);
     nativeListStyle.value = _readStyleOrLegacy(
       rc,
       primaryKey: 'native_list_style',
@@ -363,6 +371,7 @@ class RemoteConfigService {
         masterBack && rc.getBool('inter_direct_chat_back');
     interFilesInto.value = masterInto && rc.getBool('inter_files_into');
     interFilesBack.value = masterBack && rc.getBool('inter_files_back');
+    interPaywallClose.value = rc.getBool('inter_paywall_close');
 
     bannerHomeEnabled.value = rc.getBool('banner_home_enabled');
     bannerHomeCollapsible.value = rc.getBool('banner_home_collapsible');
@@ -374,40 +383,54 @@ class RemoteConfigService {
     bannerFilesEnabled.value = rc.getBool('banner_files_enabled');
     bannerDirectChatEnabled.value = rc.getBool('banner_direct_chat_enabled');
 
-    adUnitAppOpenAndroid.value = rc.getString('ad_unit_app_open_android').trim();
+    adUnitAppOpenAndroid.value = rc
+        .getString('ad_unit_app_open_android')
+        .trim();
     adUnitAppOpenIos.value = rc.getString('ad_unit_app_open_ios').trim();
-    adUnitAppOpenResumeAndroid.value =
-        rc.getString('ad_unit_app_open_resume_android').trim();
-    adUnitAppOpenResumeIos.value =
-        rc.getString('ad_unit_app_open_resume_ios').trim();
-    adUnitInterstitialAndroid.value =
-        rc.getString('ad_unit_interstitial_android').trim();
-    adUnitInterstitialIos.value =
-        rc.getString('ad_unit_interstitial_ios').trim();
+    adUnitAppOpenResumeAndroid.value = rc
+        .getString('ad_unit_app_open_resume_android')
+        .trim();
+    adUnitAppOpenResumeIos.value = rc
+        .getString('ad_unit_app_open_resume_ios')
+        .trim();
+    adUnitInterstitialAndroid.value = rc
+        .getString('ad_unit_interstitial_android')
+        .trim();
+    adUnitInterstitialIos.value = rc
+        .getString('ad_unit_interstitial_ios')
+        .trim();
     adUnitBannerAndroid.value = rc.getString('ad_unit_banner_android').trim();
     adUnitBannerIos.value = rc.getString('ad_unit_banner_ios').trim();
-    adUnitBannerCollapsibleAndroid.value =
-        rc.getString('ad_unit_banner_collapsible_android').trim();
-    adUnitBannerCollapsibleIos.value =
-        rc.getString('ad_unit_banner_collapsible_ios').trim();
+    adUnitBannerCollapsibleAndroid.value = rc
+        .getString('ad_unit_banner_collapsible_android')
+        .trim();
+    adUnitBannerCollapsibleIos.value = rc
+        .getString('ad_unit_banner_collapsible_ios')
+        .trim();
     adUnitNativeAndroid.value = rc.getString('ad_unit_native_android').trim();
-    adUnitNativeLangAndroid.value =
-        rc.getString('ad_unit_native_lang_android').trim();
-    adUnitNativeFallbackAndroid.value =
-        rc.getString('ad_unit_native_fallback_android').trim();
+    adUnitNativeLangAndroid.value = rc
+        .getString('ad_unit_native_lang_android')
+        .trim();
+    adUnitNativeFallbackAndroid.value = rc
+        .getString('ad_unit_native_fallback_android')
+        .trim();
     adUnitNativeIos.value = rc.getString('ad_unit_native_ios').trim();
-    adUnitNativeLangIos.value =
-        rc.getString('ad_unit_native_lang_ios').trim();
-    adUnitNativeFallbackIos.value =
-        rc.getString('ad_unit_native_fallback_ios').trim();
-    adUnitNativeCollabAndroid.value =
-        rc.getString('ad_unit_native_collab_android').trim();
-    adUnitNativeCollabIos.value =
-        rc.getString('ad_unit_native_collab_ios').trim();
-    adUnitNativeOnboardingAndroid.value =
-        rc.getString('ad_unit_native_onboarding_android').trim();
-    adUnitNativeOnboardingIos.value =
-        rc.getString('ad_unit_native_onboarding_ios').trim();
+    adUnitNativeLangIos.value = rc.getString('ad_unit_native_lang_ios').trim();
+    adUnitNativeFallbackIos.value = rc
+        .getString('ad_unit_native_fallback_ios')
+        .trim();
+    adUnitNativeCollabAndroid.value = rc
+        .getString('ad_unit_native_collab_android')
+        .trim();
+    adUnitNativeCollabIos.value = rc
+        .getString('ad_unit_native_collab_ios')
+        .trim();
+    adUnitNativeOnboardingAndroid.value = rc
+        .getString('ad_unit_native_onboarding_android')
+        .trim();
+    adUnitNativeOnboardingIos.value = rc
+        .getString('ad_unit_native_onboarding_ios')
+        .trim();
     adUnitRewardAndroid.value = rc.getString('ad_unit_reward_android').trim();
     adUnitRewardIos.value = rc.getString('ad_unit_reward_ios').trim();
 

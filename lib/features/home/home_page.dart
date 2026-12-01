@@ -9,6 +9,8 @@ import '../../core/ads/widgets/exit_app_dialog.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/di/di.dart';
 import '../../core/router/app_routes.dart';
+import '../../core/purchases/pro_access_service.dart';
+import '../../core/purchases/subscription_service.dart';
 import '../../core/services/rate_prompt_service.dart';
 import '../help/how_to_use_page.dart';
 import '../sessions/web_session.dart';
@@ -42,6 +44,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     controller = Get.find<HomeController>();
     controller.load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !services.isRegistered<ProAccessService>()) return;
+      _proAccess.showLaunchPaywallOnce();
+    });
   }
 
   @override
@@ -80,6 +86,39 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _openSettings() async {
     await Get.toNamed<void>(AppRoutes.settings);
     _bumpBannerVisit();
+  }
+
+  ProAccessService get _proAccess => services<ProAccessService>();
+
+  Future<void> _openPro() => _proAccess.openPaywall(ProSource.home);
+
+  Future<void> _openDeletedMessages() async {
+    if (!_proAccess.isPro) {
+      await _proAccess.openPaywall(ProSource.deletedMessages);
+    }
+    if (!mounted) return;
+    await Get.toNamed<void>(AppRoutes.history);
+    _bumpBannerVisit();
+    if (mounted && services.isRegistered<RatePromptService>()) {
+      await services<RatePromptService>().consumePendingReturnAction(context);
+    }
+  }
+
+  Future<void> _openSession(String id) async {
+    if (!controller.canUseSession(id)) {
+      await _proAccess.openPaywall(ProSource.secondAccount);
+      return;
+    }
+    await controller.openSession(id);
+  }
+
+  Future<void> _openActiveSession() async {
+    final session = controller.activeSession;
+    if (session != null && !controller.canUseSession(session.id)) {
+      await _proAccess.openPaywall(ProSource.secondAccount);
+      return;
+    }
+    await controller.openActive();
   }
 
   Future<void> _navigateWithInterstitial({
@@ -121,15 +160,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         onDismissHandCoachmark: controller.dismissHandCoachmark,
         bannerPlacement: 'home_banner_$_bannerVisitCount',
         onSettings: _openSettings,
-        onAccount: controller.openActive,
-        onSelectSession: controller.openSession,
+        isPro: services<SubscriptionService>().isPro.value,
+        onPro: _openPro,
+        onAccount: _openActiveSession,
+        onSelectSession: _openSession,
         onAccountManagement: _openAccounts,
-        onDualApp: controller.openActive,
-        onDeletedMessages: () => _navigateWithInterstitial(
-          trigger: 'sessionList_into',
-          flagSelector: (rc) => rc.interHistoryInto.value,
-          route: AppRoutes.history,
-        ),
+        onDualApp: _openActiveSession,
+        onDeletedMessages: _openDeletedMessages,
         onDownloads: () => _navigateWithInterstitial(
           trigger: 'downloads_into',
           flagSelector: (rc) => rc.interFilesInto.value,
@@ -171,6 +208,8 @@ class HomeDashboard extends StatelessWidget {
     this.showHandCoachmark = false,
     this.onDismissHandCoachmark,
     this.bannerPlacement = 'home_banner',
+    this.isPro = false,
+    this.onPro,
   });
 
   final List<WebSession> sessions;
@@ -190,6 +229,8 @@ class HomeDashboard extends StatelessWidget {
   final bool showHandCoachmark;
   final VoidCallback? onDismissHandCoachmark;
   final String bannerPlacement;
+  final bool isPro;
+  final VoidCallback? onPro;
 
   List<WebSession> get _effectiveSessions {
     if (sessions.isNotEmpty) return sessions;
@@ -212,7 +253,11 @@ class HomeDashboard extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                   sliver: SliverList.list(
                     children: [
-                      _HomeHeader(onSettings: onSettings),
+                      _HomeHeader(
+                        onSettings: onSettings,
+                        isPro: isPro,
+                        onPro: onPro,
+                      ),
                       if (loading) ...[
                         const SizedBox(height: 4),
                         const LinearProgressIndicator(minHeight: 2),
@@ -243,6 +288,7 @@ class HomeDashboard extends StatelessWidget {
                                     : Key('account-${item.id}'),
                                 name: item.name,
                                 paletteIndex: index,
+                                locked: !isPro && index >= 1,
                                 onTap: () {
                                   if (onSelectSession != null) {
                                     onSelectSession!(item.id);
@@ -339,9 +385,15 @@ class HomeDashboard extends StatelessWidget {
 }
 
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.onSettings});
+  const _HomeHeader({
+    required this.onSettings,
+    required this.isPro,
+    this.onPro,
+  });
 
   final VoidCallback onSettings;
+  final bool isPro;
+  final VoidCallback? onPro;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -351,12 +403,16 @@ class _HomeHeader extends StatelessWidget {
         Expanded(
           child: Text(
             'Web Scanner',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w800,
               fontSize: 20,
             ),
           ),
         ),
+        _ProHeaderBadge(isPro: isPro, onTap: onPro),
+        const SizedBox(width: 4),
         IconButton(
           key: const Key('settings'),
           tooltip: 'settings_tooltip'.tr,
@@ -368,17 +424,183 @@ class _HomeHeader extends StatelessWidget {
   );
 }
 
+class _ProHeaderBadge extends StatefulWidget {
+  const _ProHeaderBadge({required this.isPro, this.onTap});
+
+  final bool isPro;
+  final VoidCallback? onTap;
+
+  @override
+  State<_ProHeaderBadge> createState() => _ProHeaderBadgeState();
+}
+
+class _ProHeaderBadgeState extends State<_ProHeaderBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shimmerCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _shimmerCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _shimmerCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final borderColor = widget.isPro
+        ? const Color(0xFF08B860)
+        : const Color(0xFFD4AC37);
+    final fillColor = widget.isPro
+        ? const Color(0xFFEAFBF2)
+        : const Color(0xFFFFFDF6);
+    final accentColor = widget.isPro
+        ? const Color(0xFF087A47)
+        : const Color(0xFFC89D24);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const Key('home-pro'),
+        borderRadius: BorderRadius.circular(999),
+        onTap: widget.onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: Stack(
+            children: [
+              Container(
+                height: 31,
+                padding: const EdgeInsets.fromLTRB(3, 2, 10, 2),
+                decoration: BoxDecoration(
+                  color: fillColor,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: borderColor, width: 1.8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 23,
+                      height: 23,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: fillColor,
+                        border: Border.all(color: borderColor, width: 1.5),
+                      ),
+                      child: Center(
+                        child: CustomPaint(
+                          size: const Size(13, 10),
+                          painter: _CrownPainter(color: accentColor),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'PRO',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                        color: accentColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!widget.isPro)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: _shimmerCtrl,
+                      builder: (context, _) {
+                        final t = _shimmerCtrl.value;
+                        final dx = -1.6 + t * 3.2;
+                        return FractionalTranslation(
+                          translation: Offset(dx, 0),
+                          child: Transform.rotate(
+                            angle: 0.38,
+                            child: Container(
+                              width: 18,
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0x00FFFFFF),
+                                    Color(0x99FFFFFF),
+                                    Color(0x00FFFFFF),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CrownPainter extends CustomPainter {
+  const _CrownPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final w = size.width;
+    final h = size.height;
+
+    final path = Path()
+      ..moveTo(w * 0.10, h * 0.88)
+      ..lineTo(w * 0.04, h * 0.28)
+      ..lineTo(w * 0.32, h * 0.54)
+      ..lineTo(w * 0.50, h * 0.14)
+      ..lineTo(w * 0.68, h * 0.54)
+      ..lineTo(w * 0.96, h * 0.28)
+      ..lineTo(w * 0.90, h * 0.88)
+      ..close();
+    canvas.drawPath(path, paint);
+
+    // Small dots at the three crown peaks
+    canvas.drawCircle(Offset(w * 0.05, h * 0.22), w * 0.065, paint);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.10), w * 0.075, paint);
+    canvas.drawCircle(Offset(w * 0.95, h * 0.22), w * 0.065, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CrownPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 class _AccountPreviewCard extends StatelessWidget {
   const _AccountPreviewCard({
     super.key,
     required this.name,
     required this.onTap,
     this.paletteIndex = 0,
+    this.locked = false,
   });
 
   final String name;
   final VoidCallback onTap;
   final int paletteIndex;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -393,7 +615,26 @@ class _AccountPreviewCard extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              ProfileIcon(paletteIndex: paletteIndex),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ProfileIcon(paletteIndex: paletteIndex),
+                  if (locked)
+                    const Positioned(
+                      right: -5,
+                      bottom: -3,
+                      child: CircleAvatar(
+                        radius: 8,
+                        backgroundColor: Colors.white,
+                        child: Icon(
+                          Icons.lock_rounded,
+                          size: 12,
+                          color: Color(0xFF08A85C),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 6),
               Expanded(
                 child: Align(
@@ -652,11 +893,7 @@ class _DualAppBannerState extends State<_DualAppBanner>
 }
 
 class ProfileIcon extends StatelessWidget {
-  const ProfileIcon({
-    super.key,
-    this.filled = false,
-    this.paletteIndex = 0,
-  });
+  const ProfileIcon({super.key, this.filled = false, this.paletteIndex = 0});
 
   final bool filled;
   final int paletteIndex;

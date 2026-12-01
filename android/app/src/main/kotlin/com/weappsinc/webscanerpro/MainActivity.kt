@@ -98,6 +98,9 @@ class MainActivity : FlutterActivity() {
                     result.success(DualAppNativeAdManager.cachedCount())
                 } else if (call.method == "getNativeCachedCount") {
                     result.success(DualAppNativeAdManager.cachedCount())
+                } else if (call.method == "clearNativeAds") {
+                    DualAppNativeAdManager.clearCache()
+                    result.success(null)
                 } else if (!settings.handle(call, result) &&
                     !directChat.handle(call, result) && !web.handle(call, result) &&
                     !history.handle(call, result) && !media.handle(call, result)) {

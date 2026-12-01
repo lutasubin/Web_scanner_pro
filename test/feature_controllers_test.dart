@@ -182,25 +182,28 @@ void main() {
     },
   );
 
-  test('FilesController filters categories and deletes selected files', () async {
-    final platform = AppPlatform(channel: channel);
-    final media = MediaRepository(platform);
-    final controller = FilesController(platform, media);
+  test(
+    'FilesController filters categories and deletes selected files',
+    () async {
+      final platform = AppPlatform(channel: channel);
+      final media = MediaRepository(platform);
+      final controller = FilesController(platform, media);
 
-    await controller.load();
-    expect(controller.filteredItems.length, 2);
+      await controller.load();
+      expect(controller.filteredItems.length, 2);
 
-    // Category 4 = Documents
-    controller.setCategory(4);
-    expect(controller.filteredItems.length, 1);
-    expect(controller.filteredItems.single.name, 'invoice.pdf');
+      // Category 4 = Documents
+      controller.setCategory(4);
+      expect(controller.filteredItems.length, 1);
+      expect(controller.filteredItems.single.name, 'invoice.pdf');
 
-    controller.toggleSelection(controller.filteredItems.single);
-    expect(controller.selectionMode.value, isTrue);
-    await controller.deleteSelected();
-    expect(controller.items.length, 1);
-    controller.dispose();
-  });
+      controller.toggleSelection(controller.filteredItems.single);
+      expect(controller.selectionMode.value, isTrue);
+      await controller.deleteSelected();
+      expect(controller.items.length, 1);
+      controller.dispose();
+    },
+  );
 
   test('DirectChatController normalizes local 0-prefixed phone numbers', () {
     final platform = AppPlatform(channel: channel);
