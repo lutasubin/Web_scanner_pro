@@ -216,4 +216,43 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  test('all 10 supported locales provide every Pro screen translation key', () {
+    final keys = AppTranslations().keys;
+    const requiredProKeys = <String>[
+      'pro_title',
+      'pro_subtitle',
+      'pro_benefit_accounts',
+      'pro_benefit_status',
+      'pro_benefit_files',
+      'pro_benefit_no_ads',
+      'pro_weekly',
+      'pro_yearly',
+      'pro_week_short',
+      'pro_month_short',
+      'pro_year_short',
+      'pro_approx',
+      'pro_trial_3_days',
+      'pro_month_trial_line',
+      'pro_month_then',
+      'pro_month_was',
+      'pro_continue',
+      'pro_auto_renew',
+      'pro_privacy_policy',
+      'pro_terms',
+      'pro_save',
+      'pro_active',
+    ];
+    for (final locale in supportedAppLocales) {
+      final map = keys[locale];
+      expect(map, isNotNull, reason: 'Missing locale $locale');
+      for (final key in requiredProKeys) {
+        expect(
+          map![key]?.isNotEmpty,
+          isTrue,
+          reason: 'Missing "$key" in locale "$locale"',
+        );
+      }
+    }
+  });
 }
