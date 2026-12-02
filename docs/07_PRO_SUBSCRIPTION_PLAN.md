@@ -251,18 +251,51 @@ Không cần chờ product ID để dựng UI/core/test, nhưng purchase thật 
 3. Privacy Policy URL và Terms of Service URL dùng cho footer.
 4. Bản app trên Internal testing và tài khoản license tester.
 
-## 10. Kết quả triển khai ngày 01/12/2026
+## 10. Kết quả triển khai & cập nhật A/B Testing (02/12/2026)
 
-- Đã tạo billing gateway, subscription service, paywall responsive và route guard.
-- Đã gate Deleted Messages, Status Saver và tài khoản thứ ba; Direct Chat/Downloads vẫn Free.
-- Đã chặn banner, native, interstitial, app-open và banner Web session khi Pro.
-- Đã thêm trigger `inter_paywall_close` cho interstitial sau khi Free đóng paywall.
-- Đã giữ trống weekly/yearly product ID trong `SubscriptionConfig` theo yêu cầu.
-- Đã kiểm tra `flutter analyze`: không có issue.
-- Đã chạy toàn bộ 40 test: pass.
-- Đã build thành công APK debug tại `build/app/outputs/flutter-apk/app-debug.apk`.
+### 10.1. Cấu hình 3 gói Google Play Billing (`SubscriptionConfig`)
 
-Chưa thể xác nhận purchase/trial thật cho đến khi có product ID, base plan/offer `P3D`, bản Internal testing và license tester.
+| Gói | Product ID | Base Plan ID | Trial Offer ID | Ghi chú |
+|---|---|---|---|---|
+| **Gói tuần** | `week` | `week` | `3day-free` | Có 3 ngày dùng thử miễn phí nếu user đủ điều kiện |
+| **Gói tháng** | `month` | `month` | `3day-free` | Có 3 ngày dùng thử miễn phí, hiển thị giá gạch ngang so sánh `2x` |
+| **Gói năm** | `year` | `year` | *(không có)* | Không có trial, hiển thị giá quy đổi tuần và `% tiết kiệm` |
+
+- Legal URLs đã gắn đủ:
+  - Privacy Policy: `https://sites.google.com/view/wawebsanner/trang-ch%E1%BB%A7`
+  - Terms of Service: `https://sites.google.com/view/term-of-service-web-scanner/trang-ch%E1%BB%A7`
+- Không lưu entitlement trên backend/Supabase; Google Play Billing native (`in_app_purchase`) là nguồn sự thật duy nhất.
+
+### 10.2. A/B Testing 2 màn hình Pro qua Firebase Remote Config
+
+Key Remote Config: **`pro_paywall_week_year`** (`BOOLEAN`, trong `remoteconfig.template.json` và `RemoteConfigService`):
+
+| Giá trị | Màn Pro hiển thị | Hành vi nút `TIẾP TỤC` |
+|---|---|---|
+| `true` *(mặc định / Baseline)* | **Màn Pro 1 (Week & Year)** — 2 thẻ `Gói tuần` và `Gói năm` | Mua `week` hoặc `year` theo thẻ đang chọn |
+| `false` *(Variant A)* | **Màn Pro 2 (Month)** — `Dùng thử 3 ngày MIỄN PHÍ, sau đó <giá>/tháng (trước đây là <2x>/tháng)` | Mua gói `month` (tự chọn offer `3day-free` nếu đủ điều kiện) |
+
+**Hướng dẫn tạo A/B Testing trên Firebase Console**:
+1. Vào **Firebase Console -> Engage -> A/B Testing -> Create experiment -> Remote Config**.
+2. Chọn ứng dụng Android (`com.weappsinc.webscanerpro`).
+3. Thêm parameter **`pro_paywall_week_year`**:
+   - **Baseline**: `true` (Màn Pro Week & Year)
+   - **Variant A**: `false` (Màn Pro Month 3 ngày miễn phí)
+4. Chọn mục tiêu đo lường chính (**Primary metric**): **In-app purchase revenue** / **Estimated total revenue** (kết hợp theo dõi các event Analytics bên dưới).
+
+**Firebase Analytics events đã gắn trong `ProController`**:
+- `paywall_view`: `{ variant: "week_year" | "month", source: "<ProSource>" }`
+- `paywall_purchase_click`: `{ variant: "week_year" | "month", period: "weekly" | "monthly" | "yearly", source: "<ProSource>" }`
+- `paywall_close`: `{ variant: "week_year" | "month", source: "<ProSource>" }`
+
+### 10.3. Logic gói Free vs Pro (khớp app gốc)
+
+- **Icon Pro trên Home**: Viền vàng bo tròn, vòng tròn vương miện vàng bên trái + chữ `PRO` kèm hiệu ứng shimmer.
+- **Cold Start -> Home**: Free tự động hiện màn Pro; ấn `X` -> hiện Interstitial Ad (`inter_paywall_close`).
+- **Tài khoản thứ 2 trở đi (Hard-gate cả Flutter & WebView native)**: Free dùng được 1 tài khoản (`User 1`); bấm **Thêm tài khoản** hoặc chuyển tài khoản thứ 2 trở đi (kể cả trong dropdown của `WebSessionActivity`) sẽ mở màn Pro.
+- **Tin nhắn đã xóa (Soft-paywall)**: Free bấm vào -> hiện màn Pro -> ấn `X` -> hiện Interstitial Ad -> vào màn Tin nhắn đã xóa.
+- **Lưu trạng thái, Tệp tải xuống, Chat trực tiếp**: Free dùng bình thường có ads.
+- **Bản Pro**: Tắt toàn bộ quảng cáo và mở khóa toàn bộ tính năng.
 
 Tài liệu kỹ thuật tham chiếu:
 

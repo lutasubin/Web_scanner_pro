@@ -217,6 +217,13 @@
       "description": "Hiện Interstitial sau khi người dùng Free đóng màn Pro bằng nút X",
       "valueType": "BOOLEAN"
     },
+    "pro_paywall_week_year": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "A/B Testing màn Pro: true = màn Pro gói Week & Year (mặc định), false = màn Pro gói Month (dùng thử 3 ngày miễn phí)",
+      "valueType": "BOOLEAN"
+    },
     "banner_home_enabled": {
       "defaultValue": {
         "value": "true"

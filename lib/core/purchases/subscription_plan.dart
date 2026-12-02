@@ -1,6 +1,6 @@
 import 'package:in_app_purchase/in_app_purchase.dart';
 
-enum SubscriptionPeriod { weekly, yearly }
+enum SubscriptionPeriod { weekly, monthly, yearly }
 
 class SubscriptionPlan {
   const SubscriptionPlan({

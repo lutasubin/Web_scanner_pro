@@ -37,6 +37,9 @@ class SubscriptionService with WidgetsBindingObserver {
   SubscriptionPlan get weeklyPlan =>
       planFor(SubscriptionPeriod.weekly) ?? _fallbackPlans().first;
 
+  SubscriptionPlan get monthlyPlan =>
+      planFor(SubscriptionPeriod.monthly) ?? _fallbackPlans()[1];
+
   SubscriptionPlan get yearlyPlan =>
       planFor(SubscriptionPeriod.yearly) ?? _fallbackPlans().last;
 
@@ -60,13 +63,67 @@ class SubscriptionService with WidgetsBindingObserver {
     return (((fullYear - year.rawPrice) / fullYear) * 100).round();
   }
 
-  String get yearlyWeeklyEquivalent {
-    final plan = yearlyPlan;
-    final weekly = plan.rawPrice / 52;
-    final symbol = plan.fromStore && plan.productDetails != null
-        ? plan.productDetails!.currencySymbol
+  String get yearlyWeeklyEquivalent =>
+      _formatAmountForPlan(yearlyPlan, yearlyPlan.rawPrice / 52);
+
+  /// Compare-at (strikethrough) price shown on the Month paywall (~2x monthly).
+  String get monthlyCompareDisplayPrice {
+    final plan = monthlyPlan;
+    final doubled = plan.rawPrice * 2;
+    final code = plan.currencyCode.toUpperCase();
+    if (code == 'VND' || code == 'JPY' || code == 'KRW') {
+      return _formatAmountForPlan(plan, doubled);
+    }
+    final roundedWhole = doubled.roundToDouble();
+    final isNearWhole = (doubled - roundedWhole).abs() <= 0.05;
+    final rawSymbol = plan.fromStore && plan.productDetails != null
+        ? plan.productDetails!.currencySymbol.trim()
         : r'US$';
-    return '$symbol${weekly.toStringAsFixed(2)}';
+    final symbol = rawSymbol.isNotEmpty
+        ? rawSymbol
+        : _defaultCurrencySymbol(code);
+    final value = isNearWhole
+        ? roundedWhole.toInt().toString()
+        : doubled.toStringAsFixed(2);
+    return '$symbol$value';
+  }
+
+  String _formatAmountForPlan(SubscriptionPlan plan, double amount) {
+    final code = plan.currencyCode.toUpperCase();
+    final rawSymbol = plan.fromStore && plan.productDetails != null
+        ? plan.productDetails!.currencySymbol.trim()
+        : r'US$';
+    final symbol = rawSymbol.isNotEmpty
+        ? rawSymbol
+        : _defaultCurrencySymbol(code);
+    if (code == 'VND' || code == 'JPY' || code == 'KRW') {
+      final rounded = amount.round().toString();
+      final grouped = rounded.replaceAllMapped(
+        RegExp(r'\B(?=(\d{3})+(?!\d))'),
+        (_) => '.',
+      );
+      return code == 'VND' ? '$grouped $symbol' : '$symbol$grouped';
+    }
+    return '$symbol${amount.toStringAsFixed(2)}';
+  }
+
+  String _defaultCurrencySymbol(String code) {
+    switch (code) {
+      case 'VND':
+        return '₫';
+      case 'USD':
+        return r'$';
+      case 'EUR':
+        return '€';
+      case 'GBP':
+        return '£';
+      case 'JPY':
+        return '¥';
+      case 'KRW':
+        return '₩';
+      default:
+        return code.isEmpty ? r'US$' : '$code ';
+    }
   }
 
   void startListening() {
@@ -224,18 +281,26 @@ class SubscriptionService with WidgetsBindingObserver {
     SubscriptionPlan(
       period: SubscriptionPeriod.weekly,
       productId: config.weeklyProductId.trim(),
-      displayPrice: r'US$5',
+      displayPrice: r'US$4.99',
       rawPrice: config.weeklyFallbackPrice,
       currencyCode: 'USD',
-      trialDays: config.isStoreConfigured ? 0 : 3,
+      trialDays: 3,
+    ),
+    SubscriptionPlan(
+      period: SubscriptionPeriod.monthly,
+      productId: config.monthlyProductId.trim(),
+      displayPrice: r'US$9.99',
+      rawPrice: config.monthlyFallbackPrice,
+      currencyCode: 'USD',
+      trialDays: 3,
     ),
     SubscriptionPlan(
       period: SubscriptionPeriod.yearly,
       productId: config.yearlyProductId.trim(),
-      displayPrice: r'US$20',
+      displayPrice: r'US$19.99',
       rawPrice: config.yearlyFallbackPrice,
       currencyCode: 'USD',
-      trialDays: config.isStoreConfigured ? 0 : 3,
+      trialDays: 0,
     ),
   ];
 
@@ -244,12 +309,24 @@ class SubscriptionService with WidgetsBindingObserver {
         _planFromProducts(
           period: SubscriptionPeriod.weekly,
           productId: config.weeklyProductId.trim(),
+          basePlanId: config.weeklyBasePlanId.trim(),
+          trialOfferId: config.weeklyTrialOfferId.trim(),
           products: products,
           fallbackPrice: config.weeklyFallbackPrice,
         ),
         _planFromProducts(
+          period: SubscriptionPeriod.monthly,
+          productId: config.monthlyProductId.trim(),
+          basePlanId: config.monthlyBasePlanId.trim(),
+          trialOfferId: config.monthlyTrialOfferId.trim(),
+          products: products,
+          fallbackPrice: config.monthlyFallbackPrice,
+        ),
+        _planFromProducts(
           period: SubscriptionPeriod.yearly,
           productId: config.yearlyProductId.trim(),
+          basePlanId: config.yearlyBasePlanId.trim(),
+          trialOfferId: '',
           products: products,
           fallbackPrice: config.yearlyFallbackPrice,
         ),
@@ -258,29 +335,45 @@ class SubscriptionService with WidgetsBindingObserver {
   SubscriptionPlan _planFromProducts({
     required SubscriptionPeriod period,
     required String productId,
+    required String basePlanId,
+    required String trialOfferId,
     required List<ProductDetails> products,
     required double fallbackPrice,
   }) {
     final candidates = products
         .where((product) => product.id == productId)
         .toList(growable: false);
+    final supportsTrial =
+        period == SubscriptionPeriod.weekly ||
+        period == SubscriptionPeriod.monthly;
     ProductDetails? selected;
-    for (final candidate in candidates) {
-      if (_hasThreeDayTrial(candidate)) {
-        selected = candidate;
-        break;
+    if (supportsTrial) {
+      if (trialOfferId.isNotEmpty) {
+        for (final candidate in candidates) {
+          if (candidate is GooglePlayProductDetails &&
+              _offerFor(candidate)?.offerId == trialOfferId) {
+            selected = candidate;
+            break;
+          }
+        }
       }
+      selected ??= _firstMatching(candidates, _hasThreeDayTrial);
     }
     selected ??=
-        _basePlanCandidate(candidates) ??
+        _basePlanCandidate(candidates, basePlanId: basePlanId) ??
         (candidates.isEmpty ? null : candidates.first);
     if (selected == null) {
       return SubscriptionPlan(
         period: period,
         productId: productId,
-        displayPrice: period == SubscriptionPeriod.weekly ? r'US$5' : r'US$20',
+        displayPrice: switch (period) {
+          SubscriptionPeriod.weekly => r'US$4.99',
+          SubscriptionPeriod.monthly => r'US$9.99',
+          SubscriptionPeriod.yearly => r'US$19.99',
+        },
         rawPrice: fallbackPrice,
         currencyCode: 'USD',
+        trialDays: 0,
       );
     }
 
@@ -309,19 +402,38 @@ class SubscriptionService with WidgetsBindingObserver {
       rawPrice: rawPrice,
       currencyCode: currencyCode,
       productDetails: selected,
-      trialDays: _hasThreeDayTrial(selected) ? 3 : 0,
+      trialDays: supportsTrial && _hasThreeDayTrial(selected) ? 3 : 0,
       fromStore: true,
     );
   }
 
-  ProductDetails? _basePlanCandidate(List<ProductDetails> products) {
+  ProductDetails? _firstMatching(
+    List<ProductDetails> products,
+    bool Function(ProductDetails) test,
+  ) {
+    for (final product in products) {
+      if (test(product)) return product;
+    }
+    return null;
+  }
+
+  ProductDetails? _basePlanCandidate(
+    List<ProductDetails> products, {
+    required String basePlanId,
+  }) {
+    ProductDetails? anyBasePlan;
     for (final product in products) {
       if (product is GooglePlayProductDetails) {
         final offer = _offerFor(product);
-        if (offer?.offerId == null) return product;
+        if (offer?.offerId == null) {
+          if (basePlanId.isNotEmpty && offer?.basePlanId == basePlanId) {
+            return product;
+          }
+          anyBasePlan ??= product;
+        }
       }
     }
-    return null;
+    return anyBasePlan;
   }
 
   SubscriptionOfferDetailsWrapper? _offerFor(GooglePlayProductDetails product) {

@@ -51,6 +51,9 @@ class RemoteConfigService {
   final interFilesBack = true.obs;
   final interPaywallClose = true.obs;
 
+  // Paywall A/B Testing: true = Week & Year paywall (default), false = Month paywall
+  final proPaywallWeekYear = true.obs;
+
   // Banner Placement Switches
   final bannerHomeEnabled = true.obs;
   final bannerHomeCollapsible = true.obs;
@@ -195,6 +198,7 @@ class RemoteConfigService {
     'inter_files_into': true,
     'inter_files_back': true,
     'inter_paywall_close': true,
+    'pro_paywall_week_year': true,
     'banner_home_enabled': true,
     'banner_home_collapsible': true,
     'banner_settings_enabled': true,
@@ -372,6 +376,7 @@ class RemoteConfigService {
     interFilesInto.value = masterInto && rc.getBool('inter_files_into');
     interFilesBack.value = masterBack && rc.getBool('inter_files_back');
     interPaywallClose.value = rc.getBool('inter_paywall_close');
+    proPaywallWeekYear.value = rc.getBool('pro_paywall_week_year');
 
     bannerHomeEnabled.value = rc.getBool('banner_home_enabled');
     bannerHomeCollapsible.value = rc.getBool('banner_home_collapsible');

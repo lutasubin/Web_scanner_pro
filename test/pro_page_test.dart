@@ -5,6 +5,7 @@ import 'package:web_scanner_pro/core/ads/ad_service.dart';
 import 'package:web_scanner_pro/core/ads/remote_config_service.dart';
 import 'package:web_scanner_pro/core/localization/app_translations.dart';
 import 'package:web_scanner_pro/core/purchases/pro_access_service.dart';
+import 'package:web_scanner_pro/core/purchases/subscription_config.dart';
 import 'package:web_scanner_pro/core/purchases/subscription_plan.dart';
 import 'package:web_scanner_pro/core/purchases/subscription_service.dart';
 import 'package:web_scanner_pro/features/pro/pro_controller.dart';
@@ -17,16 +18,31 @@ void main() {
 
   late FakeBillingGateway gateway;
   late SubscriptionService subscriptions;
+  late RemoteConfigService remoteConfig;
   late ProAccessService access;
 
   setUp(() {
     Get.testMode = true;
     gateway = FakeBillingGateway();
-    subscriptions = SubscriptionService(gateway);
-    final remoteConfig = RemoteConfigService();
+    subscriptions = SubscriptionService(
+      gateway,
+      config: const SubscriptionConfig(
+        weeklyProductId: '',
+        monthlyProductId: '',
+        yearlyProductId: '',
+      ),
+    );
+    remoteConfig = RemoteConfigService();
     final ads = AdService(remoteConfig, subscriptions: subscriptions);
     access = ProAccessService(subscriptions, ads, remoteConfig);
-    Get.put(ProController(subscriptions, access, source: ProSource.home));
+    Get.put(
+      ProController(
+        subscriptions,
+        access,
+        source: ProSource.home,
+        remoteConfig: remoteConfig,
+      ),
+    );
   });
 
   tearDown(() async {
@@ -60,8 +76,8 @@ void main() {
     expect(find.text('Lưu ảnh và video trạng thái'), findsOneWidget);
     expect(find.text('Quản lý tệp đã tải xuống'), findsOneWidget);
     expect(find.text('Sử dụng không quảng cáo'), findsOneWidget);
-    expect(find.text(r'US$5/tuần'), findsOneWidget);
-    expect(find.text(r'US$20/năm'), findsOneWidget);
+    expect(find.text(r'US$4.99/tuần'), findsOneWidget);
+    expect(find.text(r'US$19.99/năm'), findsOneWidget);
     expect(find.text('Dùng thử miễn phí 3 ngày'), findsOneWidget);
     expect(find.text('Tiết kiệm 92%'), findsOneWidget);
     expect(find.byKey(const Key('pro-error')), findsNothing);
@@ -143,12 +159,61 @@ void main() {
     );
 
     final result = access.openPaywall(ProSource.home);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.byKey(const Key('pro-artwork')), findsOneWidget);
 
     Get.back<void>();
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(await result, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hides close button for 2.5 seconds before showing it', (
+    tester,
+  ) async {
+    await subscriptions.initialize();
+    await tester.pumpWidget(buildPage());
+
+    AnimatedOpacity closeOpacity() => tester.widget<AnimatedOpacity>(
+      find.byKey(const Key('pro-close-opacity')),
+    );
+
+    expect(closeOpacity().opacity, 0);
+
+    await tester.pump(const Duration(milliseconds: 2000));
+    expect(closeOpacity().opacity, 0);
+
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(closeOpacity().opacity, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders Month paywall variant when proPaywallWeekYear is false', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    remoteConfig.proPaywallWeekYear.value = false;
+    await subscriptions.initialize();
+    await tester.pumpWidget(buildPage());
+
+    expect(find.byKey(const Key('pro-monthly-summary')), findsOneWidget);
+    expect(find.byKey(const Key('pro-weekly-plan')), findsNothing);
+    expect(find.byKey(const Key('pro-yearly-plan')), findsNothing);
+    expect(find.text('Dùng thử 3 ngày MIỄN PHÍ,'), findsOneWidget);
+    expect(
+      Get.find<ProController>().activePurchasePeriod,
+      SubscriptionPeriod.monthly,
+    );
+    expect(
+      tester.getBottomRight(find.byKey(const Key('pro-terms'))).dy,
+      lessThanOrEqualTo(915),
+    );
     expect(tester.takeException(), isNull);
   });
 }
