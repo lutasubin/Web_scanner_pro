@@ -11,11 +11,16 @@ import java.util.Collections
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 object StatusMonitorService {
+    private const val POLL_INTERVAL_MS = 5000L
+
     private val observers = mutableListOf<FileObserver>()
-    private var poller: ScheduledExecutorService? = null
+    private val executor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+    private var pollFuture: ScheduledFuture<*>? = null
+    private var watchersStarted = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     private val seenStatusNames: MutableSet<String> =
@@ -35,71 +40,78 @@ object StatusMonitorService {
         listeners.remove(listener)
     }
 
-    @Synchronized
     fun ensureRunning(context: Context, refreshWatchers: Boolean = false) {
         val appContext = context.applicationContext
-        val activePoller = poller
-        if (refreshWatchers || activePoller == null || activePoller.isShutdown) {
-            stopWatching()
-            startWatching(appContext)
-        } else {
-            activePoller.execute {
-                runCatching { pollForChanges(appContext) }
+        executor.execute {
+            runCatching {
+                if (refreshWatchers || !watchersStarted) {
+                    stopWatchersInternal()
+                    startWatchersInternal(appContext)
+                    watchersStarted = true
+                }
+                startPollingInternal(appContext)
             }
         }
     }
 
-    private fun startWatching(appContext: Context) {
-        val executor = Executors.newSingleThreadScheduledExecutor()
-        poller = executor
+    fun pausePolling() {
         executor.execute {
             runCatching {
-                seedExistingStatuses(appContext)
-                val watchDirs = LinkedHashSet<File>()
-                watchDirs.add(StatusFolders.webStatusDir(appContext))
-                val ext = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
-                if (ext != null) {
-                    watchDirs.add(File(ext, "Android/media/com.whatsapp/WhatsApp/Media/.Statuses"))
-                    watchDirs.add(File(ext, "WhatsApp/Media/.Statuses"))
-                    watchDirs.add(File(ext, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses"))
-                    watchDirs.add(File(ext, "WhatsApp Business/Media/.Statuses"))
-                }
+                pollFuture?.cancel(false)
+                pollFuture = null
+            }
+        }
+    }
 
-                val mask = FileObserver.MOVED_TO or
-                    FileObserver.CLOSE_WRITE or
-                    FileObserver.DELETE or
-                    FileObserver.DELETE_SELF
+    private fun startWatchersInternal(appContext: Context) {
+        seedExistingStatuses(appContext)
+        val watchDirs = LinkedHashSet<File>()
+        watchDirs.add(StatusFolders.webStatusDir(appContext))
+        val ext = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        if (ext != null) {
+            watchDirs.add(File(ext, "Android/media/com.whatsapp/WhatsApp/Media/.Statuses"))
+            watchDirs.add(File(ext, "WhatsApp/Media/.Statuses"))
+            watchDirs.add(File(ext, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses"))
+            watchDirs.add(File(ext, "WhatsApp Business/Media/.Statuses"))
+        }
 
-                for (dir in watchDirs) {
-                    if (!dir.exists() && dir != StatusFolders.webStatusDir(appContext)) continue
-                    runCatching {
-                        val observer = createDirectoryObserver(appContext, dir, mask)
-                        observer.startWatching()
-                        synchronized(observers) {
-                            observers.add(observer)
-                        }
-                    }
+        val mask = FileObserver.MOVED_TO or
+            FileObserver.CLOSE_WRITE or
+            FileObserver.DELETE or
+            FileObserver.DELETE_SELF
+
+        for (dir in watchDirs) {
+            if (!dir.exists() && dir != StatusFolders.webStatusDir(appContext)) continue
+            runCatching {
+                val observer = createDirectoryObserver(appContext, dir, mask)
+                observer.startWatching()
+                synchronized(observers) {
+                    observers.add(observer)
                 }
             }
         }
-        executor.scheduleWithFixedDelay(
+    }
+
+    private fun startPollingInternal(appContext: Context) {
+        val active = pollFuture
+        if (active != null && !active.isCancelled && !active.isDone) {
+            return
+        }
+        pollFuture = executor.scheduleWithFixedDelay(
             { runCatching { pollForChanges(appContext) } },
-            1500L,
-            1500L,
+            POLL_INTERVAL_MS,
+            POLL_INTERVAL_MS,
             TimeUnit.MILLISECONDS,
         )
     }
 
-    @Synchronized
-    private fun stopWatching() {
+    private fun stopWatchersInternal() {
         synchronized(observers) {
             for (observer in observers) {
                 runCatching { observer.stopWatching() }
             }
             observers.clear()
         }
-        poller?.shutdownNow()
-        poller = null
     }
 
     @Suppress("DEPRECATION")

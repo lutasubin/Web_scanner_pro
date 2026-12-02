@@ -26,10 +26,13 @@ void main() {
   services<SubscriptionService>().startListening();
   runApp(const WebScannerApp());
 
-  // Fire-and-forget all heavy/IO initializations in the background using unawaited.
+  // Defer heavy SDK initializations until after the first Flutter frame so
+  // Android SurfaceCreated and splash rendering finish without main-thread contention.
   unawaited(_loadPreferencesInBackground());
-  unawaited(_initFirebaseAndRemoteConfig());
-  unawaited(_initPurchasesAndAds());
+  widgetsBinding.addPostFrameCallback((_) {
+    unawaited(_initFirebaseAndRemoteConfig());
+    unawaited(_initPurchasesAndAds());
+  });
 }
 
 Future<void> _loadPreferencesInBackground() async {

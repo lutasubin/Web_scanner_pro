@@ -34,7 +34,7 @@ class WebSessionStore(context: Context) {
 
     fun select(id: String) {
         require(find(id) != null)
-        check(preferences.edit().putString(KEY_ACTIVE_SESSION, id).commit())
+        preferences.edit().putString(KEY_ACTIVE_SESSION, id).apply()
     }
 
     fun create(rawName: String): StoredWebSession {
@@ -79,7 +79,7 @@ class WebSessionStore(context: Context) {
             val editor = preferences.edit()
             if (updated.isEmpty()) editor.remove(KEY_ACTIVE_SESSION)
             else editor.putString(KEY_ACTIVE_SESSION, updated.first().id)
-            check(editor.commit())
+            editor.apply()
         }
         return true
     }
@@ -89,7 +89,7 @@ class WebSessionStore(context: Context) {
         sessions.forEach { session ->
             json.put(JSONObject().put("id", session.id).put("name", session.name))
         }
-        check(preferences.edit().putString(KEY_SESSIONS, json.toString()).commit())
+        preferences.edit().putString(KEY_SESSIONS, json.toString()).apply()
     }
 
     companion object {

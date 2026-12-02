@@ -22,8 +22,10 @@ import com.weappsinc.webscanerpro.web.WebBridge
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val ioWorker = Executors.newSingleThreadExecutor()
     private var mediaInstance: MediaBridge? = null
     private val media: MediaBridge
         get() = mediaInstance ?: MediaBridge(this).also { mediaInstance = it }
@@ -79,10 +81,14 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             try {
                 if (call.method == "getCapabilities") {
-                    result.success(mapOf(
-                        "multiProfile" to WebBridge.supportsProfiles(),
-                        "notificationAccess" to HistoryBridge.hasAccess(this)
-                    ))
+                    val appContext = applicationContext
+                    ioWorker.execute {
+                        val capabilities = mapOf(
+                            "multiProfile" to WebBridge.supportsProfiles(),
+                            "notificationAccess" to HistoryBridge.hasAccess(appContext),
+                        )
+                        mainHandler.post { result.success(capabilities) }
+                    }
                 } else if (call.method == "consumePendingRoute") {
                     val route = pendingRoute
                     pendingRoute = null
@@ -115,6 +121,11 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         StatusMonitorService.ensureRunning(this)
+    }
+
+    override fun onPause() {
+        StatusMonitorService.pausePolling()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
