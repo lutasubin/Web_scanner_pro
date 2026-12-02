@@ -75,3 +75,23 @@ Toàn bộ 14 sự cố trên Play Console quy về **4 nguyên nhân gốc rễ
 - **LUÔN GIỮ** 2 cờ `OPTIMIZE_INITIALIZATION=true` và `OPTIMIZE_AD_LOADING=true` trong `AndroidManifest.xml` khi tích hợp Google Mobile Ads SDK.
 - **LUÔN DÀN TRẢI** việc khởi tạo các SDK nặng (Firebase, Remote Config, Billing, AdMob) sau frame đầu tiên (`addPostFrameCallback`) thay vì chạy đồng loạt trước khi Surface kịp dựng xong.
 - Trước khi bật lại `EnableImpeller=true` ở các bản Flutter tương lai, bắt buộc test hồi quy trên máy 32-bit `armeabi-v7a` Android 12–14 (Itel/MediaTek/PowerVR) để đảm bảo không tái phát `SurfaceCreated` ANR và `fml::KillProcess()`.
+
+---
+
+## 4. Lỗi nháy màn hình (1-frame flash) khi mở trang hoặc chuyển tab
+
+### Nguyên nhân gốc rễ
+1. **`PlatformViewsService.initExpensiveAndroidView` (Hybrid Composition) trong `AppBannerAd`**:
+   - Khi chạy với Skia (`EnableImpeller=false`), mỗi lần `initExpensiveAndroidView` được mount hoặc unmount, Flutter Engine phải chuyển đổi surface render của toàn bộ Activity giữa `FlutterSurfaceView` và `FlutterImageView`, gây **nháy 1 frame toàn màn hình** mỗi khi mở/đóng trang có banner.
+2. **Đổi `placement` của `AppBannerAd` theo tab / bộ đếm reload**:
+   - `FilesPage` truyền `placement: 'media_list_tab_$tabIdx'` và `StatusesPage` truyền `placement: 'status_page_tab_${activeTab}_$_bannerReloadCount'`.
+   - Mỗi lần chuyển tab (`Images` <-> `Videos` <-> `Documents`, `Status` <-> `Saved`), `ValueKey` của `PlatformViewLink` đổi -> hủy toàn bộ Android `PlatformView` + `AdView` cũ và tạo mới -> vừa gây **nháy màn hình + nháy banner**, vừa gửi request AdMob dư thừa (giảm Show Rate).
+
+### Giải pháp đã áp dụng
+- Đổi `AppBannerAd` từ `initExpensiveAndroidView` sang **`PlatformViewsService.initSurfaceAndroidView`** (Texture Layer Hybrid Composition — render vào `SurfaceTexture`, không bao giờ đổi surface của `FlutterView`).
+- Giữ `placement` cố định theo màn hình (`media_list`, `status_page`, `chat_list`) thay vì đổi theo tab hoặc reload counter.
+
+### Quy tắc phòng tránh
+- **KHÔNG** dùng `initExpensiveAndroidView` cho Banner/Native Ads nếu không thực sự bắt buộc — luôn ưu tiên `initSurfaceAndroidView` (TLHC) để tránh nháy màn hình khi điều hướng.
+- **KHÔNG** gắn biến tab (`$tabIdx`, `activeTab`) vào `placement` hoặc `ValueKey` của `AppBannerAd`, để banner giữ nguyên trạng thái mượt mà khi chuyển tab và tránh spam request AdMob.
+

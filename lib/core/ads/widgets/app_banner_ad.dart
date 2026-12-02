@@ -314,7 +314,7 @@ class _AppBannerAdState extends State<AppBannerAd> {
                   hitTestBehavior: PlatformViewHitTestBehavior.opaque,
                 ),
                 onCreatePlatformView: (params) =>
-                    PlatformViewsService.initExpensiveAndroidView(
+                    PlatformViewsService.initSurfaceAndroidView(
                         id: params.id,
                         viewType: viewType,
                         layoutDirection: TextDirection.ltr,
