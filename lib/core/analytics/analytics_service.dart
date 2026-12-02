@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:get/get.dart';
 
 /// Centralized Firebase Analytics logger matching the original app's
@@ -110,12 +111,22 @@ class AnalyticsService {
     final mm = now.minute.toString().padLeft(2, '0');
     final ss = now.second.toString().padLeft(2, '0');
     final suffix = (params == null || params.isEmpty) ? '' : ' $params';
-    recentEvents.insert(0, '[$hh:$mm:$ss] $name$suffix');
-    if (recentEvents.length > 60) {
-      recentEvents.removeLast();
-    }
+    final entry = '[$hh:$mm:$ss] $name$suffix';
     if (kDebugMode) {
       debugPrint('[Analytics] logEvent: $name$suffix');
+    }
+    void append() {
+      recentEvents.insert(0, entry);
+      if (recentEvents.length > 60) {
+        recentEvents.removeLast();
+      }
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => append());
+    } else {
+      append();
     }
   }
 }
