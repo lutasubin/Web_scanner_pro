@@ -2,7 +2,7 @@
   "parameters": {
     "ads_global_enabled": {
       "defaultValue": {
-        "value": "false"
+        "value": "true"
       },
       "description": "Công tắc tổng bật/tắt toàn bộ quảng cáo trên ứng dụng (tương đương !unShowAd ở app gốc)",
       "valueType": "BOOLEAN"
