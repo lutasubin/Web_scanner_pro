@@ -1,7 +1,7 @@
 name: web_scanner_pro
 description: Android utilities for linked WhatsApp Web sessions and local media.
 publish_to: 'none'
-version: 0.1.5+6
+version: 0.1.6+7
 
 environment:
   sdk: ^3.11.5
