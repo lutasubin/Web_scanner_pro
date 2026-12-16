@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// Production & Default AdMob Ad Unit IDs for WA Web Scanner - Dual App.
+/// Production & Default AdMob Ad Unit IDs for Web Scanner - Dual App.
 class AdTestIds {
   AdTestIds._();
 

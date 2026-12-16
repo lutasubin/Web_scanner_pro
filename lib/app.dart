@@ -22,7 +22,7 @@ class WebScannerApp extends StatelessWidget {
         : 'vi';
 
     return GetMaterialApp(
-      title: 'WA Web Scanner - Dual App',
+      title: 'Web Scanner - Dual App',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       themeMode: ThemeMode.light,
