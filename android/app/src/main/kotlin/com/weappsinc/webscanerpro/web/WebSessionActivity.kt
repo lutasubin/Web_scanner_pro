@@ -48,21 +48,13 @@ import androidx.webkit.WebViewFeature
 import com.weappsinc.webscanerpro.MainActivity
 import com.weappsinc.webscanerpro.R
 import com.weappsinc.webscanerpro.media.StatusMonitorService
-import com.google.ads.mediation.admob.AdMobAdapter
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
 import java.io.File
 
 class WebSessionActivity : ComponentActivity() {
     var sessionId: String = "personal"
         private set
     private var webView: FixedWidthWebView? = null
-    private var bannerAdView: AdView? = null
     private var isPro: Boolean = false
-    private var bannerEnabled: Boolean = true
-    private var bannerCollapsible: Boolean = true
-    private var bannerAdUnitId: String = TEST_BANNER_AD_UNIT_ID
     private lateinit var session: StoredWebSession
     private lateinit var toolbar: WebSessionToolbar
     private lateinit var message: TextView
@@ -148,12 +140,6 @@ class WebSessionActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         sessionId = intent.getStringExtra("id") ?: "personal"
         isPro = intent.getBooleanExtra("is_pro", false)
-        bannerEnabled = intent.getBooleanExtra("banner_enabled", true)
-        bannerCollapsible = intent.getBooleanExtra("banner_collapsible", true)
-        bannerAdUnitId = intent.getStringExtra("banner_ad_unit_id")
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: TEST_BANNER_AD_UNIT_ID
         session = WebSessionStore(this).find(sessionId) ?: run { finish(); return }
         if (SessionProfiles.isResetting(sessionId) ||
             (sessionId != WebSessionStore.DEFAULT_ID && !WebBridge.supportsProfiles())
@@ -392,60 +378,11 @@ class WebSessionActivity : ComponentActivity() {
             )
         }
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        if (bannerEnabled) {
-            val bannerContainer = FrameLayout(this).apply {
-                setBackgroundColor(Color.WHITE)
-            }
-            root.addView(
-                bannerContainer,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            attachAdaptiveTestBanner(bannerContainer)
-        }
+        // AdMob Policy: Never render Google-served ads on screens embedding third-party
+        // WebView content (web.whatsapp.com) to comply with the Replicated Content policy.
         setContentView(root)
         view.overScrollMode = View.OVER_SCROLL_NEVER
         updateLoginModeViews()
-    }
-
-    private fun attachAdaptiveTestBanner(container: FrameLayout) {
-        try {
-            val displayMetrics = resources.displayMetrics
-            val adWidthDp = (displayMetrics.widthPixels / displayMetrics.density).toInt().coerceAtLeast(320)
-            val adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, adWidthDp)
-            val adView = AdView(this).apply {
-                adUnitId = bannerAdUnitId
-                setAdSize(adSize)
-            }
-            bannerAdView = adView
-            container.addView(
-                adView,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER,
-                ),
-            )
-            val adRequest = if (bannerCollapsible) {
-                val bundle = Bundle().apply {
-                    putString("collapsible", "bottom")
-                }
-                AdRequest.Builder()
-                    .addNetworkExtrasBundle(AdMobAdapter::class.java, bundle)
-                    .build()
-            } else {
-                AdRequest.Builder().build()
-            }
-            adView.post {
-                if (!isFinishing && !isDestroyed) {
-                    adView.loadAd(adRequest)
-                }
-            }
-        } catch (_: Exception) {
-            container.visibility = View.GONE
-        }
     }
 
     private fun updateLoginModeViews() {
@@ -906,9 +843,6 @@ class WebSessionActivity : ComponentActivity() {
             Intent(this, WebSessionActivity::class.java)
                 .putExtra("id", id)
                 .putExtra("is_pro", isPro)
-                .putExtra("banner_enabled", bannerEnabled)
-                .putExtra("banner_collapsible", bannerCollapsible)
-                .putExtra("banner_ad_unit_id", bannerAdUnitId)
         )
         finish()
     }
@@ -1090,22 +1024,18 @@ class WebSessionActivity : ComponentActivity() {
             view.destroy()
         }
         webView = null
-        bannerAdView?.destroy()
-        bannerAdView = null
         SessionProfiles.unregister(this)
     }
 
     override fun onPause() {
         webView?.let(SessionWebConfiguration::flushCookies)
         if (pendingFileCallback == null) webView?.onPause()
-        bannerAdView?.pause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
         StatusMonitorService.ensureRunning(this)
-        bannerAdView?.resume()
         webView?.onResume()
     }
 
@@ -1116,6 +1046,5 @@ class WebSessionActivity : ComponentActivity() {
 
     companion object {
         private const val FILE_CHOOSER_LOG = "WebFileChooser"
-        private const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-8885343988640187/1657166677"
     }
 }

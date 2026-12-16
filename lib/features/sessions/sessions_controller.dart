@@ -65,21 +65,10 @@ class SessionsController extends TaskController {
       notice.value = 'pro_account_limit'.tr;
       return;
     }
-    var bannerEnabled = true;
-    var bannerCollapsible = true;
-    var bannerAdUnitId = '';
     if (services.isRegistered<AdService>() &&
         services.isRegistered<RemoteConfigService>()) {
       final adService = services<AdService>();
       final rc = services<RemoteConfigService>();
-      bannerCollapsible = rc.bannerHomeCollapsible.value;
-      bannerAdUnitId = bannerCollapsible
-          ? rc.activeCollapsibleBannerAdUnitId
-          : rc.activeBannerAdUnitId;
-      bannerEnabled =
-          adService.adsAllowed &&
-          rc.bannerWebEnabled.value &&
-          bannerAdUnitId.isNotEmpty;
       await adService.showInterstitial(
         trigger: 'web_into',
         configOn: rc.interWebInto.value,
@@ -89,13 +78,7 @@ class SessionsController extends TaskController {
     if (services.isRegistered<RatePromptService>()) {
       services<RatePromptService>().markWebSessionStarted();
     }
-    await _platform.invoke<void>('openSession', {
-      'id': id,
-      'isPro': isPro,
-      'bannerEnabled': bannerEnabled,
-      'bannerCollapsible': bannerCollapsible,
-      'bannerAdUnitId': bannerAdUnitId,
-    });
+    await _platform.invoke<void>('openSession', {'id': id, 'isPro': isPro});
   });
 
   Future<void> reset(String id) => perform(

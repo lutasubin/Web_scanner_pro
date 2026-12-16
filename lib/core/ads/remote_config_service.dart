@@ -59,7 +59,9 @@ class RemoteConfigService {
   final bannerHomeCollapsible = true.obs;
   final bannerSettingsEnabled = true.obs;
   final bannerSettingsCollapsible = true.obs;
-  final bannerWebEnabled = true.obs;
+  // Permanently disabled for AdMob "Replicated Content" policy compliance:
+  // never display Google-served ads on screens embedding third-party WebViews.
+  final bannerWebEnabled = false.obs;
   final bannerStatusEnabled = true.obs;
   final bannerHistoryEnabled = true.obs;
   final bannerFilesEnabled = true.obs;
@@ -203,7 +205,7 @@ class RemoteConfigService {
     'banner_home_collapsible': true,
     'banner_settings_enabled': true,
     'banner_settings_collapsible': true,
-    'banner_web_enabled': true,
+    'banner_web_enabled': false,
     'banner_status_enabled': true,
     'banner_history_enabled': true,
     'banner_files_enabled': true,
@@ -382,7 +384,9 @@ class RemoteConfigService {
     bannerHomeCollapsible.value = rc.getBool('banner_home_collapsible');
     bannerSettingsEnabled.value = rc.getBool('banner_settings_enabled');
     bannerSettingsCollapsible.value = rc.getBool('banner_settings_collapsible');
-    bannerWebEnabled.value = rc.getBool('banner_web_enabled');
+    // Permanently disabled regardless of Remote Config value to prevent
+    // AdMob "Google-served ads on screens with replicated content" violations.
+    bannerWebEnabled.value = false;
     bannerStatusEnabled.value = rc.getBool('banner_status_enabled');
     bannerHistoryEnabled.value = rc.getBool('banner_history_enabled');
     bannerFilesEnabled.value = rc.getBool('banner_files_enabled');

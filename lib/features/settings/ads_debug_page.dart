@@ -431,7 +431,19 @@ class _AdsDebugPageState extends State<AdsDebugPage> {
             'banner_home_collapsible',
             _rc.bannerHomeCollapsible,
           ),
-          _buildFlagToggle('banner_web_enabled', _rc.bannerWebEnabled),
+          const ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'banner_web_enabled (LOCKED OFF)',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              'Disabled permanently for AdMob Replicated Content policy (no ads on WebView screen).',
+              style: TextStyle(fontSize: 12),
+            ),
+            trailing: Icon(Icons.lock_outline_rounded, size: 18),
+          ),
           _buildFlagToggle('banner_status_enabled', _rc.bannerStatusEnabled),
           _buildFlagToggle('banner_history_enabled', _rc.bannerHistoryEnabled),
           _buildFlagToggle('banner_files_enabled', _rc.bannerFilesEnabled),

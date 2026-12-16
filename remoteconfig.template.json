@@ -254,9 +254,9 @@
     },
     "banner_web_enabled": {
       "defaultValue": {
-        "value": "true"
+        "value": "false"
       },
-      "description": "Hiện Adaptive Banner ở đáy màn hình WebSessionActivity (placement: web_page)",
+      "description": "[DEPRECATED - LUÔN ĐỂ FALSE] Đã tắt vĩnh viễn để tuân thủ chính sách AdMob 'Quảng cáo xuất hiện trên màn hình có nội dung trùng lặp' (cấm hiển thị banner trên WebView web.whatsapp.com). Giữ giá trị false để tắt banner cho người dùng bản cũ 0.1.4.",
       "valueType": "BOOLEAN"
     },
     "banner_status_enabled": {

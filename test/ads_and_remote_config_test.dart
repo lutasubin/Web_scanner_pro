@@ -38,7 +38,8 @@ void main() {
     expect(rc.bannerHomeEnabled.value, isTrue);
     expect(rc.bannerHomeCollapsible.value, isTrue);
     expect(rc.bannerSettingsEnabled.value, isTrue);
-    expect(rc.bannerWebEnabled.value, isTrue);
+    expect(rc.bannerWebEnabled.value, isFalse);
+    expect(RemoteConfigService.defaultParameters['banner_web_enabled'], isFalse);
     expect(rc.activeAppOpenAdUnitId, isNotEmpty);
     expect(rc.activeInterstitialAdUnitId, isNotEmpty);
     expect(rc.activeBannerAdUnitId, isNotEmpty);
